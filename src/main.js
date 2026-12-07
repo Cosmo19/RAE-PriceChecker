@@ -4,6 +4,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 
 import { initUpload, getFiles, isReady } from './upload.js';
+import { initTooltips } from './tooltip.js';
 import { classify, STATUS_ORDER, HIDDEN_BY_DEFAULT, STATUS } from './classify.js';
 import { DEFAULT_OPTIONS } from './flags.js';
 import { buildRows, applyFlags, defaultOrder, summarise } from './viewmodel.js';
@@ -25,6 +26,7 @@ const app = {
 };
 
 initUpload({ onStateChange: () => {} });
+initTooltips();
 initControls();
 
 $('analyse').addEventListener('click', () => {

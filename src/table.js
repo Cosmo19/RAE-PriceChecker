@@ -119,10 +119,10 @@ const SEVERITY_NAME = { error: 'Error', warn: 'Warning' };
  */
 function statusRender(_v, type, row) {
   if (type === 'display') {
-    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" title="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not in any export'}`)}">${esc(row.status)}</span>`;
+    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" tabindex="0" data-tip="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not in any export'}`)}">${esc(row.status)}</span>`;
     const flags = row.flags.map((f) => {
       const tip = `${f.flag} (${SEVERITY_NAME[f.severity]})\n${flagHelp(f.flag)}\n\nThis SKU: ${f.detail}`;
-      return `<span class="tag tag-flag-${f.severity}" title="${esc(tip)}">${SHORT[f.flag]}</span>`;
+      return `<span class="tag tag-flag-${f.severity}" tabindex="0" data-tip="${esc(tip)}">${SHORT[f.flag]}</span>`;
     });
     return [status, ...flags].join('');
   }
