@@ -133,6 +133,12 @@ function statusRender(_v, type, row) {
   return `${row.status} ${row.flags.map((f) => (SHORT[f.flag] === f.flag ? f.flag : `${SHORT[f.flag]} ${f.flag}`)).join(' ')}`;
 }
 
+/** Product name at a fixed width; long names are cut with an ellipsis and shown in full on hover. */
+function nameRender(v, type) {
+  if (type !== 'display') return v ?? '';
+  return v ? `<span class="name-cell" data-tip="${esc(v)}">${esc(v)}</span>` : '';
+}
+
 // ---------- columns ----------
 
 // Controls go on the column-title row (header row 1), not the group row above it.
@@ -145,7 +151,7 @@ const ccList = cc('searchList');
 function columnDefs() {
   const cols = [
     { data: 'sku', title: 'SKU', render: DataTable.render.text(), columnControl: ccText, group: 'id', className: 'col-sku' },
-    { data: 'itemName', title: 'Product name', render: DataTable.render.text(), columnControl: ccText, group: 'id', className: 'col-name' },
+    { data: 'itemName', title: 'Product name', render: nameRender, columnControl: ccText, group: 'id', className: 'col-name' },
     { data: 'status', title: 'Status', render: statusRender, type: 'string', columnControl: ccText, group: 'id', className: 'col-status' },
   ];
   for (const f of PRICE_FIELDS) {
@@ -234,7 +240,7 @@ export function createTable(container, { onDraw } = {}) {
     lengthMenu: [25, 50, 100, 250, 500],
     scrollX: true,
     fixedColumns: { start: 1 },
-    autoWidth: false,
+    autoWidth: true, // re-measure columns after collapsing or hiding groups
     layout: {
       topStart: {
         buttons: [

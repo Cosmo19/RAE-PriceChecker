@@ -26,7 +26,10 @@ body { font-family: var(--bs-body-font-family); }
 #results-table th.group-head:hover { background: var(--bs-secondary-bg); }
 #results-table .caret { display: inline-block; width: 0.9em; color: var(--bs-secondary-color); }
 #results-table td.col-sku { font-weight: 600; padding-left: 0.6rem; }
-#results-table td.col-name { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; }
+/* Product name has a fixed width so spare space goes to the price columns, not here */
+/* (browsers ignore max-width on table cells, so the fixed width sits on the text inside) */
+#results-table .col-name { width: 1%; }
+#results-table td.col-name .name-cell { display: block; width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #results-table table.table-bordered > :not(caption) > * > * { border-color: var(--bs-border-color); }
 /* Severity bar on the frozen SKU cell so it stays visible while scrolling sideways */
 #results-table tr.sev-error > td:first-child { box-shadow: inset 5px 0 0 var(--bs-danger); }
@@ -52,7 +55,7 @@ body { font-family: var(--bs-body-font-family); }
 :root { --rae-green: rgb(31, 163, 31); }
 .navbar-rae { background-color: var(--rae-green); }
 .navbar-rae .navbar-brand, .navbar-rae .navbar-text { color: #fff; }
-/* SKU and Status take only the room their content needs; spare width goes to Product name */
+/* SKU and Status take only the room their content needs; spare width goes to the price columns */
 #results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
 .tag[data-tip] { cursor: help; }
 .tag[data-tip]:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
