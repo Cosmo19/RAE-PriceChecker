@@ -32,3 +32,8 @@
 .badge.flag-error { background: var(--bs-danger); }
 .badge.flag-warn { background: var(--bs-warning); color: #000; }
 #results-table .badge { font-weight: 500; }
+
+/* Navbar: RAE Green */
+:root { --rae-green: rgb(31, 163, 31); }
+.navbar-rae { background-color: var(--rae-green); }
+.navbar-rae .navbar-brand, .navbar-rae .navbar-text { color: #fff; }
