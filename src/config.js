@@ -19,7 +19,7 @@ export const FIELD_LABELS = {
   retailPrice: 'Retail',
   eurCost: 'EUR cost',
   productId: 'Product ID',
-  itemName: 'Item name',
+  itemName: 'Product name',
   brand: 'Brand',
   productType: 'Product type',
   onHand: 'On hand',

@@ -7,7 +7,7 @@ import { initUpload, getFiles, isReady } from './upload.js';
 import { classify, STATUS_ORDER, HIDDEN_BY_DEFAULT, STATUS } from './classify.js';
 import { DEFAULT_OPTIONS } from './flags.js';
 import { buildRows, applyFlags, defaultOrder, summarise } from './viewmodel.js';
-import { createTable, setRows, setThresholds } from './table.js';
+import { createTable, setRows, setThresholds, STATUS_STYLE } from './table.js';
 
 const $ = (id) => document.getElementById(id);
 const nf = (n) => n.toLocaleString('en-GB');
@@ -149,18 +149,6 @@ function applyFilters() {
 
 // ---------- summary cards ----------
 
-const STATUS_STYLE = {
-  [STATUS.UPDATED]: 'warning',
-  [STATUS.UNCHANGED]: 'secondary',
-  [STATUS.NEW]: 'success',
-  [STATUS.RELISTED_DISC]: 'info',
-  [STATUS.RELISTED_ARCH]: 'info',
-  [STATUS.BUNDLE]: 'primary',
-  [STATUS.MISSING]: 'danger',
-  [STATUS.CONFLICT]: 'danger',
-  [STATUS.DISCONTINUED]: 'secondary',
-  [STATUS.ARCHIVED]: 'secondary',
-};
 
 const card = ({ label, value, style, attrs = '', active = false, muted = false, isStatic = false }) =>
   `<div class="card sum-card border-${style} ${active ? 'active' : ''} ${muted ? 'muted' : ''} ${isStatic ? 'static' : ''}" ${attrs}>

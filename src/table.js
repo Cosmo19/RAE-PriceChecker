@@ -18,6 +18,7 @@ import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css';
 
 import { PRICE_FIELDS, FIELD_LABELS } from './config.js';
 import { FLAG, DEFAULT_OPTIONS } from './flags.js';
+import { STATUS, STATUS_ORDER } from './classify.js';
 
 /** Thresholds used to colour Δ% cells; updated by setThresholds. */
 let thresholds = { ...DEFAULT_OPTIONS };
@@ -30,8 +31,8 @@ const SHORT = {
   [FLAG.NOTABLE]: 'Notable',
   [FLAG.DECREASE]: 'Decrease',
   [FLAG.DECIMAL]: 'Decimal slip',
-  [FLAG.MISSING_NEW]: 'Missing (list)',
-  [FLAG.MISSING_CURRENT]: 'Missing (BP)',
+  [FLAG.MISSING_NEW]: 'No new price',
+  [FLAG.MISSING_CURRENT]: 'No current price',
   [FLAG.DUPLICATE]: 'Duplicate',
   [FLAG.BRAND]: 'Brand',
   [FLAG.BELOW_COST]: 'Below cost',
@@ -56,11 +57,37 @@ const pct = num((v) => {
   return `<span class="pct${band}${dir}">${text}</span>`;
 });
 
-function flagsRender(_v, type, row) {
-  if (type !== 'display') return row.flagText;
-  return row.flags
-    .map((f) => `<span class="badge flag-${f.severity}" title="${esc(`${f.flag}: ${f.detail}`)}">${SHORT[f.flag]}</span>`)
-    .join(' ');
+/** Bootstrap colour per status, shared with the summary cards. */
+export const STATUS_STYLE = {
+  [STATUS.UPDATED]: 'warning',
+  [STATUS.UNCHANGED]: 'secondary',
+  [STATUS.NEW]: 'success',
+  [STATUS.RELISTED_DISC]: 'info',
+  [STATUS.RELISTED_ARCH]: 'info',
+  [STATUS.BUNDLE]: 'primary',
+  [STATUS.MISSING]: 'danger',
+  [STATUS.CONFLICT]: 'danger',
+  [STATUS.DISCONTINUED]: 'secondary',
+  [STATUS.ARCHIVED]: 'secondary',
+};
+
+/**
+ * Status column: the status label first, then one label per flag.
+ * Filters on the text of both; sorts errors first, then warnings, then by status order.
+ */
+function statusRender(_v, type, row) {
+  if (type === 'display') {
+    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}">${esc(row.status)}</span>`;
+    const flags = row.flags.map(
+      (f) => `<span class="tag tag-flag-${f.severity}" title="${esc(`${f.flag}: ${f.detail}`)}">${SHORT[f.flag]}</span>`,
+    );
+    return [status, ...flags].join('');
+  }
+  if (type === 'sort' || type === 'type') {
+    return `${2 - row.severityRank}${String(STATUS_ORDER.indexOf(row.status)).padStart(2, '0')}`;
+  }
+  // Searchable by the short label shown and by the full flag name.
+  return `${row.status} ${row.flags.map((f) => `${SHORT[f.flag]} ${f.flag}`).join(' ')}`;
 }
 
 // ---------- columns ----------
@@ -74,21 +101,21 @@ const ccList = cc('searchList');
 /** Column definitions, with the group each belongs to (for collapse / hide). */
 function columnDefs() {
   const cols = [
-    { data: 'sku', title: 'SKU', render: DataTable.render.text(), columnControl: ccText, group: 'id' },
-    { data: 'status', title: 'Status', render: DataTable.render.text(), columnControl: ccList, group: 'id' },
-    { data: 'flagText', title: 'Flags', render: flagsRender, orderable: true, columnControl: ccText, group: 'id', type: 'string' },
+    { data: 'sku', title: 'SKU', render: DataTable.render.text(), columnControl: ccText, group: 'id', className: 'col-sku' },
+    { data: 'itemName', title: 'Product name', render: DataTable.render.text(), columnControl: ccText, group: 'id', className: 'col-name' },
+    { data: 'status', title: 'Status', render: statusRender, type: 'string', columnControl: ccText, group: 'id', className: 'col-status' },
   ];
   for (const f of PRICE_FIELDS) {
+    const L = FIELD_LABELS[f];
     cols.push(
-      { data: `${f}_pct`, title: 'Δ%', render: pct, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'key' },
-      { data: `${f}_diff`, title: '£ Δ', render: signedMoney, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
-      { data: `${f}_cur`, title: 'Now', render: money, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
-      { data: `${f}_new`, title: 'New', render: newMoney(f), type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_pct`, title: `${L}: Δ%`, render: pct, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'key' },
+      { data: `${f}_diff`, title: `${L}: £ Δ`, render: signedMoney, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_cur`, title: `${L}: Now`, render: money, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_new`, title: `${L}: New`, render: newMoney(f), type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
     );
   }
   cols.push(
-    { data: 'itemName', title: 'Item name', render: DataTable.render.text(), columnControl: ccText, group: 'details', role: 'key', className: 'item-name' },
-    { data: 'productType', title: 'Product type', render: DataTable.render.text(), columnControl: ccText, group: 'details', role: 'detail' },
+    { data: 'productType', title: 'Product type', render: DataTable.render.text(), columnControl: ccText, group: 'details', role: 'key' },
     { data: 'onHand', title: 'On hand', render: num((v) => String(v)), type: 'num', className: 'dt-right', columnControl: ccNumber, group: 'details', role: 'detail' },
     { data: 'bpState', title: 'Brightpearl', render: DataTable.render.text(), columnControl: ccList, group: 'details', role: 'detail' },
   );
@@ -100,7 +127,7 @@ const GROUPS = [...PRICE_FIELDS.map((f) => ({ key: f, title: FIELD_LABELS[f] }))
 /** Two header rows: group titles (clickable to collapse), then column titles. */
 function buildTable(container, cols) {
   const table = document.createElement('table');
-  table.className = 'table table-sm table-hover nowrap w-100';
+  table.className = 'table table-sm table-hover table-bordered nowrap w-100';
   const top = GROUPS.map(
     (g) =>
       `<th colspan="${cols.filter((c) => c.group === g.key).length}" class="group-head dt-center" data-group="${g.key}" title="Click to collapse or expand">
@@ -207,7 +234,7 @@ export function createTable(container, { onDraw } = {}) {
     },
   });
 
-  // Group headings collapse their group to its Δ% (or Item name) column.
+  // Group headings collapse their group to its Δ% (or Product type) column.
   container.addEventListener('click', (e) => {
     const th = e.target.closest('th.group-head');
     if (!th) return;
