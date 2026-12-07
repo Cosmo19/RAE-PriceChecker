@@ -11,8 +11,8 @@ export const FLAG = {
   NOTABLE: 'Notable change',
   DECREASE: 'Price decrease',
   DECIMAL: 'Decimal slip',
-  MISSING_NEW: 'Missing price (price list)',
-  MISSING_CURRENT: 'Missing price (Brightpearl)',
+  MISSING_NEW: 'No new price',
+  MISSING_CURRENT: 'No current price',
   DUPLICATE: 'Duplicate SKU',
   BRAND: 'Brand mismatch',
   BELOW_COST: 'Sells below cost',
@@ -77,7 +77,7 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
     if (notable.length) add(FLAG.NOTABLE, SEVERITY.WARN, notable.join('; '));
     if (down.length) add(FLAG.DECREASE, SEVERITY.WARN, down.join('; '));
     if (slip.length) add(FLAG.DECIMAL, SEVERITY.ERROR, slip.join('; '));
-    if (noCurrent.length) add(FLAG.MISSING_CURRENT, SEVERITY.ERROR, `No current ${list(noCurrent)} in Brightpearl (blank or 0), so no % change`);
+    if (noCurrent.length) add(FLAG.MISSING_CURRENT, SEVERITY.ERROR, `${list(noCurrent)} blank or 0 in Brightpearl`);
   }
 
   if (row.inP) {

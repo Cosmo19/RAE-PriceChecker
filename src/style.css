@@ -52,3 +52,6 @@ body { font-family: var(--bs-body-font-family); }
 :root { --rae-green: rgb(31, 163, 31); }
 .navbar-rae { background-color: var(--rae-green); }
 .navbar-rae .navbar-brand, .navbar-rae .navbar-text { color: #fff; }
+/* SKU and Status take only the room their content needs; spare width goes to Product name */
+#results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
+.tag[title] { cursor: help; }

@@ -31,8 +31,8 @@ const SHORT = {
   [FLAG.NOTABLE]: 'Notable',
   [FLAG.DECREASE]: 'Decrease',
   [FLAG.DECIMAL]: 'Decimal slip',
-  [FLAG.MISSING_NEW]: 'No new price',
-  [FLAG.MISSING_CURRENT]: 'No current price',
+  [FLAG.MISSING_NEW]: FLAG.MISSING_NEW,
+  [FLAG.MISSING_CURRENT]: FLAG.MISSING_CURRENT,
   [FLAG.DUPLICATE]: 'Duplicate',
   [FLAG.BRAND]: 'Brand',
   [FLAG.BELOW_COST]: 'Below cost',
@@ -71,23 +71,66 @@ export const STATUS_STYLE = {
   [STATUS.ARCHIVED]: 'secondary',
 };
 
+/** Hover text for each status: what it means and what to do. Rules as in SPEC.md. */
+const STATUS_HELP = {
+  [STATUS.UPDATED]: 'On the price list and live in Brightpearl, and at least one price differs.\nAction: review the change.',
+  [STATUS.UNCHANGED]: 'On the price list and live in Brightpearl, and every compared price is the same.\nNo action needed.',
+  [STATUS.NEW]: 'On the price list but not in any Brightpearl export.\nAction: create the product in Brightpearl.',
+  [STATUS.RELISTED_DISC]: 'On the price list but discontinued in Brightpearl, so the supplier still makes it.\nAction: reinstate it in Brightpearl, or fix the data.',
+  [STATUS.RELISTED_ARCH]: 'On the price list but archived in Brightpearl.\nAction: decide whether to bring it back.',
+  [STATUS.BUNDLE]: 'A bundle SKU (ending in X and a number) in Brightpearl that is not on the price list.\nAction: it may need repricing from its single-item price.',
+  [STATUS.MISSING]: 'Live in Brightpearl but not on the price list.\nAction: candidate to discontinue; check with the supplier.',
+  [STATUS.CONFLICT]: 'In both the Archived and default exports, or in the Live export but not the default one.\nAction: check the Brightpearl record or re-export; the exports may have been taken at different times.',
+  [STATUS.DISCONTINUED]: 'Discontinued in Brightpearl and not on the price list.\nExpected; no action needed.',
+  [STATUS.ARCHIVED]: 'Archived in Brightpearl and not on the price list.\nExpected; no action needed.',
+};
+
+/** Hover text for each flag: what it suggests. Thresholds are read when the cell is drawn. */
+function flagHelp(flag) {
+  switch (flag) {
+    case FLAG.LARGE:
+      return `A price moved by ${thresholds.red}% or more, up or down.\nCheck the change is intended before loading.`;
+    case FLAG.NOTABLE:
+      return `A price moved by ${thresholds.amber}% to under ${thresholds.red}%.\nWorth a glance; usually a normal price rise.`;
+    case FLAG.DECREASE:
+      return 'A price went down. Suppliers rarely cut prices, so check it is not a mistake.';
+    case FLAG.DECIMAL:
+      return 'The new price is about 10× or 100× the current one (or a tenth or hundredth of it).\nLikely a misplaced decimal point.';
+    case FLAG.MISSING_NEW:
+      return 'The price list has a blank, zero or negative price.\nFix the price list before loading.';
+    case FLAG.MISSING_CURRENT:
+      return 'Brightpearl has no current price (blank or 0), so no % change can be worked out.\nCheck the product in Brightpearl.';
+    case FLAG.DUPLICATE:
+      return 'The SKU appears more than once in a file; only the first row is used.\nAn error if the duplicate rows have different prices.';
+    case FLAG.BRAND:
+      return 'The Brand differs from most products in the export.\nIt may be another brand\'s product, or the brand is set wrongly.';
+    case FLAG.BELOW_COST:
+      return 'The new retail price is below the new landed cost, so it would sell at a loss.';
+    default:
+      return '';
+  }
+}
+
+const SEVERITY_NAME = { error: 'Error', warn: 'Warning' };
+
 /**
  * Status column: the status label first, then one label per flag.
  * Filters on the text of both; sorts errors first, then warnings, then by status order.
  */
 function statusRender(_v, type, row) {
   if (type === 'display') {
-    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}">${esc(row.status)}</span>`;
-    const flags = row.flags.map(
-      (f) => `<span class="tag tag-flag-${f.severity}" title="${esc(`${f.flag}: ${f.detail}`)}">${SHORT[f.flag]}</span>`,
-    );
+    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" title="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not in any export'}`)}">${esc(row.status)}</span>`;
+    const flags = row.flags.map((f) => {
+      const tip = `${f.flag} (${SEVERITY_NAME[f.severity]})\n${flagHelp(f.flag)}\n\nThis SKU: ${f.detail}`;
+      return `<span class="tag tag-flag-${f.severity}" title="${esc(tip)}">${SHORT[f.flag]}</span>`;
+    });
     return [status, ...flags].join('');
   }
   if (type === 'sort' || type === 'type') {
     return `${2 - row.severityRank}${String(STATUS_ORDER.indexOf(row.status)).padStart(2, '0')}`;
   }
   // Searchable by the short label shown and by the full flag name.
-  return `${row.status} ${row.flags.map((f) => `${SHORT[f.flag]} ${f.flag}`).join(' ')}`;
+  return `${row.status} ${row.flags.map((f) => (SHORT[f.flag] === f.flag ? f.flag : `${SHORT[f.flag]} ${f.flag}`)).join(' ')}`;
 }
 
 // ---------- columns ----------
