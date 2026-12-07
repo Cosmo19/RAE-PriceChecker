@@ -66,3 +66,6 @@ body { font-family: var(--bs-body-font-family); }
 /* Horizontal scrollbar above the table (table.js addTopScrollbar) */
 #results-table .top-scroll { overflow-x: auto; overflow-y: hidden; margin-bottom: 2px; }
 #results-table .top-scroll > div { height: 1px; }
+/* Only the top bar is shown; the table body still scrolls by trackpad or Shift+wheel */
+#results-table .dt-scroll-body { scrollbar-width: none; }
+#results-table .dt-scroll-body::-webkit-scrollbar { display: none; }

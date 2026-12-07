@@ -309,15 +309,23 @@ function addTopScrollbar(dt) {
   bar.append(inner);
   scroll.before(bar);
 
-  let syncing = null; // which side started the scroll, so the other side's echo is ignored
+  // Copy the position across, and remember it so that side's own scroll event (which
+  // arrives a frame later) is recognised as the echo and not copied back, which made
+  // the two bars fight while dragging.
+  const echo = new Map();
   const sync = (from, to) => () => {
-    if (syncing && syncing !== from) return;
-    syncing = from;
-    to.scrollLeft = from.scrollLeft;
-    requestAnimationFrame(() => (syncing = null));
+    const x = from.scrollLeft;
+    if (echo.has(from) && Math.abs(echo.get(from) - x) < 1) {
+      echo.delete(from);
+      return;
+    }
+    echo.delete(from);
+    if (Math.abs(to.scrollLeft - x) < 1) return;
+    echo.set(to, x);
+    to.scrollLeft = x;
   };
-  bar.addEventListener('scroll', sync(bar, body));
-  body.addEventListener('scroll', sync(body, bar));
+  bar.addEventListener('scroll', sync(bar, body), { passive: true });
+  body.addEventListener('scroll', sync(body, bar), { passive: true });
 
   // Match the table's width; hide the bar when there is nothing to scroll.
   const resize = () => {
