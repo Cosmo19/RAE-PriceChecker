@@ -1,0 +1,67 @@
+// Classified rows -> flat rows for the table and summary. Pure: no DOM.
+// Flat fields (gbpCost_pct rather than current.gbpCost) keep Tabulator's
+// sorting, filtering and formatting cheap.
+
+import { PRICE_FIELDS } from './config.js';
+import { comparePrice, flagRow, flagContext, highestSeverity, median, DEFAULT_OPTIONS } from './flags.js';
+
+/** One flat row per classified row. Prices and changes do not depend on thresholds. */
+export function buildRows(result) {
+  return result.rows.map((r) => {
+    const row = {
+      sku: r.sku,
+      status: r.status,
+      hidden: r.hidden,
+      bpState: r.bpState,
+      itemName: r.itemName,
+      productType: r.productType,
+      onHand: r.onHand,
+      brand: r.brand,
+      changedFields: r.changedFields,
+      _src: r,
+    };
+    const matched = r.inP && r.bpSet != null;
+    for (const f of PRICE_FIELDS) {
+      const c = matched && r.comparedFields.includes(f) ? comparePrice(r.current[f], r.next[f]) : null;
+      row[`${f}_cur`] = r.current[f];
+      row[`${f}_new`] = r.next[f];
+      row[`${f}_diff`] = c ? c.diff : null;
+      row[`${f}_pct`] = c ? c.pct : null;
+    }
+    return row;
+  });
+}
+
+/** (Re)compute flags in place; cheap enough to run on every slider move. */
+export function applyFlags(rows, files, opts = DEFAULT_OPTIONS) {
+  const ctx = flagContext(files);
+  for (const row of rows) {
+    const flags = flagRow(row._src, ctx, opts);
+    row.flags = flags;
+    row.flagNames = flags.map((f) => f.flag);
+    row.flagText = flags.map((f) => f.flag).join(', ');
+    row.severity = highestSeverity(flags);
+    row.severityRank = row.severity === 'error' ? 2 : row.severity === 'warn' ? 1 : 0;
+  }
+  return rows;
+}
+
+/** Largest absolute GBP cost change first; rows without a % change last. */
+export function defaultOrder(rows) {
+  return rows.slice().sort((a, b) => {
+    const x = a.gbpCost_pct, y = b.gbpCost_pct;
+    if (x == null && y == null) return b.severityRank - a.severityRank || a.sku.localeCompare(b.sku);
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return Math.abs(y) - Math.abs(x);
+  });
+}
+
+export function summarise(rows) {
+  let errors = 0, warns = 0;
+  for (const r of rows) {
+    if (r.severity === 'error') errors++;
+    else if (r.severity === 'warn') warns++;
+  }
+  return { errors, warns, medianGbpPct: median(rows.map((r) => r.gbpCost_pct)) };
+}

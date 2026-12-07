@@ -1,0 +1,6 @@
+node_modules/
+dist/
+price-compare.zip
+# Real Brightpearl exports, filled price lists and anything derived from them stay out of the repo
+tests/fixtures/real/
+SPOT_CHECK_*.md

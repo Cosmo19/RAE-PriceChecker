@@ -1,0 +1,25 @@
+{
+  "name": "price-compare",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.9",
+    "datatables.net-bs5": "^3.1.6",
+    "datatables.net-buttons-bs5": "^4.1.4",
+    "datatables.net-columncontrol-bs5": "^2.1.3",
+    "datatables.net-fixedcolumns-bs5": "^6.1.2",
+    "datatables.net-scroller-bs5": "^3.1.1",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
