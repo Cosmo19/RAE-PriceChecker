@@ -293,8 +293,41 @@ export function createTable(container, { onDraw } = {}) {
     applyVisibility(dt);
   });
 
+  addTopScrollbar(dt);
   if (onDraw) dt.on('draw', onDraw);
   return dt;
+}
+
+/** A second horizontal scrollbar above the table, kept in step with the one below. */
+function addTopScrollbar(dt) {
+  const wrap = dt.table().container();
+  const scroll = wrap.querySelector('.dt-scroll');
+  const body = wrap.querySelector('.dt-scroll-body');
+  const bar = document.createElement('div');
+  bar.className = 'top-scroll';
+  const inner = document.createElement('div');
+  bar.append(inner);
+  scroll.before(bar);
+
+  let syncing = null; // which side started the scroll, so the other side's echo is ignored
+  const sync = (from, to) => () => {
+    if (syncing && syncing !== from) return;
+    syncing = from;
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => (syncing = null));
+  };
+  bar.addEventListener('scroll', sync(bar, body));
+  body.addEventListener('scroll', sync(body, bar));
+
+  // Match the table's width; hide the bar when there is nothing to scroll.
+  const resize = () => {
+    inner.style.width = `${body.scrollWidth}px`;
+    bar.style.width = `${body.clientWidth}px`;
+    bar.hidden = body.scrollWidth <= body.clientWidth + 1;
+    bar.scrollLeft = body.scrollLeft;
+  };
+  dt.on('draw column-visibility.dt', () => requestAnimationFrame(resize));
+  new ResizeObserver(resize).observe(body);
 }
 
 /** Replace the table's rows and refresh list filters (e.g. Status). */
