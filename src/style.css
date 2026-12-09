@@ -108,6 +108,7 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 /* Product name has a fixed width so spare space goes to the price columns, not here */
 /* (browsers ignore max-width on table cells, so the fixed width sits on the text inside) */
 #results-table .col-name { width: 1%; }
+/* Price columns (.col-price) share the spare width equally: see ResultsTable.fitColumns. */
 #results-table td.col-name .name-cell { display: block; width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Severity bar on the frozen SKU cell so it stays visible while scrolling sideways */
 #results-table tr.sev-error > td:first-child { box-shadow: inset 5px 0 0 var(--color-red-600); }
@@ -143,7 +144,7 @@ div.dt-button-collection .dt-button:hover:not(.disabled) { @apply bg-slate-100; 
 
 /* Toolbar buttons (only the bar itself, not the items inside the "Columns" menu) */
 div.dt-container div.dt-buttons { @apply mb-1 flex flex-wrap gap-1; }
-div.dt-container div.dt-buttons > .dt-button { @apply m-0 h-8 rounded-md border border-slate-300 bg-white bg-none px-2.5 text-sm text-slate-700 shadow-none; }
+div.dt-container div.dt-buttons > .dt-button { @apply m-0 inline-flex h-8 items-center justify-center gap-1.5 py-0 leading-5 rounded-md border border-slate-300 bg-white bg-none px-2.5 text-sm text-slate-700 shadow-none; }
 div.dt-container div.dt-buttons > .dt-button:hover:not(.disabled) { @apply border-slate-400 bg-slate-100 bg-none; }
 div.dt-container div.dt-buttons > .dt-button.dt-button-active:not(.disabled),
 div.dt-container div.dt-buttons > .dt-button.dt-button-active:hover:not(.disabled) { @apply border-rae bg-green-50 bg-none text-green-900 shadow-none; }

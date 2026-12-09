@@ -164,10 +164,10 @@ function columnDefs(): ColumnDef[] {
   for (const f of PRICE_FIELDS) {
     const L = FIELD_LABELS[f];
     cols.push(
-      { data: `${f}_pct`, title: `${L}: Δ%`, render: pct, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'key' },
-      { data: `${f}_diff`, title: `${L}: £ Δ`, render: signedMoney, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
-      { data: `${f}_cur`, title: `${L}: Now`, render: money, type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
-      { data: `${f}_new`, title: `${L}: New`, render: newMoney(f), type: 'num', className: 'dt-right', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_pct`, title: `${L}: Δ%`, render: pct, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'key' },
+      { data: `${f}_diff`, title: `${L}: £ Δ`, render: signedMoney, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_cur`, title: `${L}: Now`, render: money, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_new`, title: `${L}: New`, render: newMoney(f), type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
     );
   }
   cols.push(
@@ -235,7 +235,7 @@ export class ResultsTable {
       lengthMenu: [25, 50, 100, 250, 500],
       scrollX: true,
       fixedColumns: { start: 1 },
-      autoWidth: true, // re-measure columns after collapsing or hiding groups
+      autoWidth: false, // widths are set by fitColumns
       layout: {
         topStart: {
           buttons: [
@@ -289,6 +289,10 @@ export class ResultsTable {
     });
 
     addTopScrollbar(this.dt);
+
+    // Lay the columns out after every draw and whenever DataTables re-sizes
+    // (window resize, column visibility).
+    this.dt.on('draw column-sizing', () => this.fitColumns());
   }
 
   /** Thresholds used to shade Δ% cells and in the flag help text. Redraw to apply. */
@@ -318,6 +322,61 @@ export class ResultsTable {
     this.dt.search('');
     (this.dt.columns() as any).columnControl.searchClear();
     this.dt.order([]);
+  }
+
+  /**
+   * Column widths. SKU, Product name, Status and Details get the width their content
+   * needs; the visible price columns (Cost, Landed, List, Retail) share the rest equally.
+   * They only grow past that share (all together, so they stay equal) when the widest
+   * one's header or values would otherwise be cut off, and only then does the table
+   * scroll sideways.
+   *
+   * DataTables pins each <col> to a pixel width after measuring the first row, and those
+   * pins outlive collapsing and resizing (which left the price columns uneven), so the
+   * pins are cleared, the natural widths measured, and new pins set here.
+   */
+  private fitColumns(): void {
+    const wrap = this.dt.table().container();
+    const body = wrap.querySelector<HTMLElement>('.dt-scroll-body');
+    const bodyTable = body?.querySelector<HTMLTableElement>(':scope > table');
+    const headTable = wrap.querySelector<HTMLTableElement>('.dt-scroll-head table');
+    if (!body || !bodyTable || !headTable) return;
+
+    type Col = { colEl: { css(prop: string, value: string): unknown } };
+    const settings = this.dt.settings()[0] as unknown as { columns: Col[] };
+    const visible = this.cols
+      .map((def, i) => ({ def, col: settings.columns[i]!, shown: this.dt.column(i).visible() }))
+      .filter((c) => c.shown);
+
+    // 1. Natural widths: unpinned, with the table only as wide as its content.
+    for (const { col } of visible) {
+      col.colEl.css('width', '');
+      col.colEl.css('minWidth', '');
+    }
+    const firstRow = bodyTable.tBodies[0]?.rows[0];
+    if (!firstRow || firstRow.cells.length !== visible.length) return; // "No rows match"
+    const tableWidth = bodyTable.style.width;
+    bodyTable.style.width = 'max-content';
+    const natural = [...firstRow.cells].map((td) => td.getBoundingClientRect().width);
+    bodyTable.style.width = tableWidth;
+
+    // 2. The price columns are all the same width: an equal share of what is left,
+    //    or, if that would cut off the widest one's header or values, that width.
+    const isPrice = visible.map(({ def }) => String(def.className ?? '').includes('col-price'));
+    const priceCount = isPrice.filter(Boolean).length;
+    const spare = body.clientWidth - natural.reduce((t, w, k) => (isPrice[k] ? t : t + Math.ceil(w)), 0);
+    const widest = Math.ceil(Math.max(0, ...natural.filter((_, k) => isPrice[k])));
+    const priceWidth = Math.max(widest, Math.floor(spare / Math.max(priceCount, 1)));
+    const widths = natural.map((w, k) => (isPrice[k] ? priceWidth : Math.ceil(w)));
+
+    // 3. Pin, and give the separate header table the same columns.
+    visible.forEach(({ col }, k) => {
+      col.colEl.css('width', `${widths[k]}px`);
+      col.colEl.css('minWidth', `${widths[k]}px`);
+    });
+    const colgroup = bodyTable.querySelector(':scope > colgroup');
+    const headColgroup = headTable.querySelector(':scope > colgroup');
+    if (colgroup && headColgroup) headColgroup.replaceWith(colgroup.cloneNode(true));
   }
 
   /** A group's columns show unless it is hidden; when collapsed only its key column shows. */
