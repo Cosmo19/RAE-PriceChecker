@@ -169,8 +169,16 @@ div.dt-container .dt-paging .dt-paging-button.current:hover { @apply border-rae 
            background: var(--color-slate-900); color: #fff; font-size: 0.8rem; line-height: 1.4; white-space: pre-line;
            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); pointer-events: none; }
 
-/* Horizontal scrollbar above the table (table.js addTopScrollbar) */
-#results-table .top-scroll { overflow-x: auto; overflow-y: hidden; margin-bottom: 2px; }
+/* Horizontal scrollbar above the table (ResultsTable.ts addTopScrollbar) */
+#results-table .top-scroll { overflow-x: auto; overflow-y: hidden; }
+
+/* Sticky header: when the page scrolls past the top of the table, the scrollbar and the
+   column headings stay at the top of the window until the table ends. A host page with
+   its own fixed navbar sets --results-sticky-top to that navbar's height. */
+#results-table .top-scroll,
+#results-table .dt-scroll-head { position: sticky !important; /* beats DataTables' inline position: relative */ background: #fff; }
+#results-table .top-scroll { top: var(--results-sticky-top, 0px); z-index: 4; }
+#results-table .dt-scroll-head { top: calc(var(--results-sticky-top, 0px) + var(--top-scroll-h, 0px)); z-index: 3; }
 #results-table .top-scroll > div { height: 1px; }
 /* Only the top bar is shown; the table body still scrolls by trackpad or Shift+wheel */
 #results-table .dt-scroll-body { scrollbar-width: none; }

@@ -403,7 +403,9 @@ function addTopScrollbar(dt: Api<ViewRow>): void {
   bar.className = 'top-scroll';
   const inner = document.createElement('div');
   bar.append(inner);
-  scroll.before(bar);
+  // Inside .dt-scroll, next to the header, so both can stick to the top of the window
+  // while the table is scrolled past (see style.css).
+  scroll.prepend(bar);
 
   // Copy the position across, and remember it so that side's own scroll event (which
   // arrives a frame later) is recognised as the echo and not copied back, which made
@@ -427,6 +429,8 @@ function addTopScrollbar(dt: Api<ViewRow>): void {
     bar.style.width = `${body.clientWidth}px`;
     bar.hidden = body.scrollWidth <= body.clientWidth + 1;
     bar.scrollLeft = body.scrollLeft;
+    // The sticky header sits just below the bar.
+    wrap.style.setProperty('--top-scroll-h', `${bar.hidden ? 0 : bar.offsetHeight}px`);
   };
   dt.on('draw column-visibility.dt', () => requestAnimationFrame(resize));
   new ResizeObserver(resize).observe(body);
