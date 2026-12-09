@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { cleanSku, cleanPrice, cleanNumber, mapColumns } from '../src/normalise.js';
-import { makeFile, pl, bp, makeBp } from './helpers.js';
+import { cleanSku, cleanPrice, cleanNumber, mapColumns } from '../src/lib/normalise';
+import { makeFile, pl, bp, makeBp } from './helpers';
 
 describe('cleanSku', () => {
   it.each([
@@ -102,23 +102,23 @@ describe('normaliseRows', () => {
 
   it('matches SKUs after cleaning and keeps the original for display', () => {
     const f = makeFile('priceList', [pl(" '4240  x10 ", 1)]);
-    const rec = f.records.get('4240 X10');
+    const rec = f.records.get('4240 X10')!;
     expect(rec).toBeTruthy();
     expect(rec.skuRaw).toBe(" '4240  x10 ");
   });
 
   it('keeps the first of duplicate SKUs and notes whether prices differ', () => {
     const f = makeFile('priceList', [pl('A1', 10), pl('a1 ', 10), pl('B2', 5), pl('B2', 6)]);
-    expect(f.records.get('A1').fields.gbpCost).toBe(10);
-    expect(f.records.get('A1').dup).toMatchObject({ count: 2, pricesDiffer: false });
-    expect(f.records.get('B2').fields.gbpCost).toBe(5);
-    expect(f.records.get('B2').dup).toMatchObject({ count: 2, pricesDiffer: true });
+    expect(f.records.get('A1')!.fields.gbpCost).toBe(10);
+    expect(f.records.get('A1')!.dup).toMatchObject({ count: 2, pricesDiffer: false });
+    expect(f.records.get('B2')!.fields.gbpCost).toBe(5);
+    expect(f.records.get('B2')!.dup).toMatchObject({ count: 2, pricesDiffer: true });
     expect(f.duplicates.map((r) => r.sku)).toEqual(['A1', 'B2']);
   });
 
   it('turns -- and blanks into null, keeps a real 0', () => {
     const f = makeFile('priceList', [pl('A1', '--', { list: 0, retail: '' })]);
-    const r = f.records.get('A1').fields;
+    const r = f.records.get('A1')!.fields;
     expect(r.gbpCost).toBe(null);
     expect(r.listPrice).toBe(0);
     expect(r.retailPrice).toBe(null);

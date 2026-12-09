@@ -8,41 +8,48 @@ import {
   PRICE_FIELDS,
   PRICE_KIND_FIELDS,
   NUMBER_KIND_FIELDS,
-} from './config.js';
+} from './config';
+import type { CellInput, FieldKey, FieldValue, MapResult, Mapping, NormalisedFile, PriceField, SkuRecord, SourceRow, BrandCount } from './types';
 
 const NBSP = /[   ]/g;
 
 /** Text form of a parsed cell, or of a plain value (tests, CSV). */
-function cellText(cell) {
+function cellText(cell: unknown): string {
   if (cell == null) return '';
-  if (typeof cell === 'object') return cell.text ?? (cell.v == null ? '' : String(cell.v));
+  if (typeof cell === 'object') {
+    const c = cell as { text?: string; v?: unknown };
+    return c.text ?? (c.v == null ? '' : String(c.v));
+  }
   return String(cell);
 }
 
 /** Raw value of a parsed cell: a number if the sheet stored one, else text. */
-function cellValue(cell) {
+function cellValue(cell: unknown): string | number | null {
   if (cell == null) return null;
-  if (typeof cell === 'object') return typeof cell.v === 'number' ? cell.v : cellText(cell);
-  return cell;
+  if (typeof cell === 'object') {
+    const v = (cell as { v?: unknown }).v;
+    return typeof v === 'number' ? v : cellText(cell);
+  }
+  return typeof cell === 'number' ? cell : String(cell);
 }
 
 /**
- * Clean a SKU for matching. Takes the cell's text (parse.js never lets a
+ * Clean a SKU for matching. Takes the cell's text (parse.ts never lets a
  * numeric SKU lose leading zeros or turn into 1.23E+11).
  * Returns '' for a blank SKU.
  */
-export function cleanSku(value) {
+export function cleanSku(value: CellInput | unknown): string {
   let s = cellText(value).replace(NBSP, ' ').trim();
   if (s.startsWith("'")) s = s.slice(1).trim();
   return s.replace(/\s+/g, ' ').toUpperCase();
 }
 
-export function round2(n) {
+export function round2(n: number): number {
   return Math.round((n + Number.EPSILON * Math.sign(n)) * 100) / 100;
 }
 
 /** Number parsing shared by prices and other numeric fields; null if not numeric. */
-function parseNumber(value, { currency }) {
+function parseNumber(value: unknown, { currency }: { currency: boolean }): number | null {
   const v = cellValue(value);
   if (v == null) return null;
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
@@ -54,27 +61,30 @@ function parseNumber(value, { currency }) {
 }
 
 /** Clean a price: strip £ € and thousands commas, round to 2 dp. Blank or non-numeric → null; 0 stays 0. */
-export function cleanPrice(value) {
+export function cleanPrice(value: unknown): number | null {
   const n = parseNumber(value, { currency: true });
   return n == null ? null : round2(n);
 }
 
 /** Clean a non-price number (On hand). Non-numeric → null. */
-export function cleanNumber(value) {
+export function cleanNumber(value: unknown): number | null {
   return parseNumber(value, { currency: false });
 }
 
 /**
- * Map fields to headers by exact name.
- * @param {string[]} headers headers as parsed (trimmed, duplicates suffixed " (2)")
- * @param {'priceList'} kind
- * @param {Object<string,string|null>} overrides user choices from the mapping dropdowns
+ * Map price-list fields to headers by exact name.
+ * @param headers headers as parsed (trimmed, duplicates suffixed " (2)")
+ * @param overrides user choices from the mapping dropdowns (null = "not in file")
  */
-export function mapColumns(headers, kind, overrides = {}) {
-  const defaults = COLUMN_MAP[kind];
+export function mapColumns(
+  headers: string[],
+  kind: 'priceList' = 'priceList',
+  overrides: Partial<Record<FieldKey, string | null>> = {},
+): MapResult {
+  const defaults: Mapping = COLUMN_MAP[kind];
   const present = new Set(headers);
-  const mapping = {};
-  for (const [field, header] of Object.entries(defaults)) {
+  const mapping: Mapping = {};
+  for (const [field, header] of Object.entries(defaults) as Array<[FieldKey, string]>) {
     if (Object.prototype.hasOwnProperty.call(overrides, field)) {
       const o = overrides[field];
       mapping[field] = o && present.has(o) ? o : null;
@@ -82,31 +92,31 @@ export function mapColumns(headers, kind, overrides = {}) {
       mapping[field] = present.has(header) ? header : null;
     }
   }
-  const unmapped = MAPPABLE_FIELDS[kind].filter((f) => !mapping[f]);
+  const unmapped = MAPPABLE_FIELDS.filter((f) => !mapping[f]);
   const missingRequired = REQUIRED_FIELDS[kind].filter((f) => !mapping[f]);
   return { mapping, unmapped, missingRequired };
 }
 
-function readField(field, cell) {
+function readField(field: FieldKey, cell: unknown): FieldValue {
   if (PRICE_KIND_FIELDS.has(field)) return cleanPrice(cell);
   if (NUMBER_KIND_FIELDS.has(field)) return cleanNumber(cell);
   return cellText(cell).replace(NBSP, ' ').trim();
 }
 
-function samePrices(a, b, fields) {
+function samePrices(a: SkuRecord, b: SkuRecord, fields: PriceField[]): boolean {
   return fields.every((f) => a.fields[f] === b.fields[f]);
 }
 
 /**
- * Turn parsed rows into records keyed by cleaned SKU.
+ * Turn rows into records keyed by cleaned SKU.
  * Blank SKUs are dropped and counted. A repeated SKU keeps its first row;
  * the record notes how many rows shared the SKU and whether their prices differ.
  *
- * @param {{rows: Array<Object>}} parsed output of parse.js (or hand-built rows)
- * @param {Object<string,string|null>} mapping field -> header, from mapColumns
+ * @param parsed output of parse.ts, or product API rows
+ * @param mapping field -> header (or API field name)
  */
-export function normaliseRows(parsed, mapping) {
-  const records = new Map();
+export function normaliseRows(parsed: { rows: SourceRow[] }, mapping: Mapping): NormalisedFile {
+  const records = new Map<string, SkuRecord>();
   let blankSkus = 0;
   const pricedFields = PRICE_FIELDS.filter((f) => mapping[f]);
 
@@ -117,8 +127,8 @@ export function normaliseRows(parsed, mapping) {
       blankSkus++;
       continue;
     }
-    const rec = { sku, skuRaw: cellText(skuCell), rowNumber: row.__row ?? null, fields: {}, raw: {} };
-    for (const [field, header] of Object.entries(mapping)) {
+    const rec: SkuRecord = { sku, skuRaw: cellText(skuCell), rowNumber: row.__row ?? null, fields: {}, raw: {} };
+    for (const [field, header] of Object.entries(mapping) as Array<[FieldKey, string | null]>) {
       if (field === 'sku') continue;
       const cell = header ? row[header] : null;
       rec.fields[field] = header ? readField(field, cell) : null;
@@ -147,10 +157,10 @@ export function normaliseRows(parsed, mapping) {
   };
 }
 
-function brandCounts(records) {
-  const counts = new Map();
+function brandCounts(records: Map<string, SkuRecord>): BrandCount[] {
+  const counts = new Map<string, number>();
   for (const r of records.values()) {
-    const b = r.fields.brand || '(blank)';
+    const b = String(r.fields.brand || '(blank)');
     counts.set(b, (counts.get(b) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([brand, count]) => ({ brand, count }));

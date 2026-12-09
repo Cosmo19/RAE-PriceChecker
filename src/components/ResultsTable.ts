@@ -5,6 +5,7 @@
 // adjusted in style.css to sit with Tailwind.
 
 import DataTable from 'datatables.net-dt';
+import type { Api, ColumnOptions } from 'datatables.net-dt';
 import 'datatables.net-columncontrol-dt';
 import 'datatables.net-fixedcolumns-dt';
 import 'datatables.net-buttons-dt';
@@ -15,17 +16,16 @@ import 'datatables.net-columncontrol-dt/css/columnControl.dataTables.min.css';
 import 'datatables.net-fixedcolumns-dt/css/fixedColumns.dataTables.min.css';
 import 'datatables.net-buttons-dt/css/buttons.dataTables.min.css';
 
-import { PRICE_FIELDS, FIELD_LABELS } from './config.js';
-import { FLAG, DEFAULT_OPTIONS } from './flags.js';
-import { STATUS, STATUS_ORDER } from './classify.js';
+import { PRICE_FIELDS, FIELD_LABELS } from '../lib/config';
+import { FLAG, DEFAULT_OPTIONS, type FlagName } from '../lib/flags';
+import { STATUS, STATUS_ORDER, type Status } from '../lib/classify';
+import type { FlagOptions, PriceField, ViewRow } from '../lib/types';
+import { esc } from './dom';
 
-/** Thresholds used to colour Δ% cells; updated by setThresholds. */
-let thresholds = { ...DEFAULT_OPTIONS };
-export function setThresholds(opts) {
-  thresholds = { ...opts };
-}
+/** Thresholds used to colour Δ% cells and in flag help; set through ResultsTable.setThresholds. */
+let thresholds: FlagOptions = { ...DEFAULT_OPTIONS };
 
-const SHORT = {
+const SHORT: Record<FlagName, string> = {
   [FLAG.LARGE]: 'Large',
   [FLAG.NOTABLE]: 'Notable',
   [FLAG.DECREASE]: 'Decrease',
@@ -37,16 +37,18 @@ const SHORT = {
   [FLAG.BELOW_COST]: 'Below cost',
 };
 
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
 // ---------- cell renderers (display HTML; raw values for sort, filter and type) ----------
 
-const num = (fmt) => (v, type, row) => (type === 'display' ? (v == null ? '' : fmt(v, row)) : v ?? '');
+type Render = (data: any, type: string, row: ViewRow) => string | number;
+
+const num =
+  (fmt: (v: number, row: ViewRow) => string): Render =>
+  (v: number | null, type, row) =>
+    type === 'display' ? (v == null ? '' : fmt(v, row)) : (v ?? '');
 
 const money = num((v) => v.toFixed(2));
 const signedMoney = num((v) => (v === 0 ? '0.00' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`));
-const newMoney = (f) => num((v, row) => (row.changedFields.includes(f) ? `<b>${v.toFixed(2)}</b>` : v.toFixed(2)));
+const newMoney = (f: PriceField) => num((v, row) => (row.changedFields.includes(f) ? `<b>${v.toFixed(2)}</b>` : v.toFixed(2)));
 
 const pct = num((v) => {
   const a = Math.abs(v);
@@ -57,7 +59,8 @@ const pct = num((v) => {
 });
 
 /** Colour per status (tag-* and accent-* classes in style.css), shared with the summary cards. */
-export const STATUS_STYLE = {
+export type StatusStyle = 'warning' | 'secondary' | 'success' | 'info' | 'primary' | 'danger';
+export const STATUS_STYLE: Record<Status, StatusStyle> = {
   [STATUS.UPDATED]: 'warning',
   [STATUS.UNCHANGED]: 'secondary',
   [STATUS.NEW]: 'success',
@@ -71,7 +74,7 @@ export const STATUS_STYLE = {
 };
 
 /** Hover text for each status: what it means and what to do. Rules as in SPEC.md. */
-const STATUS_HELP = {
+const STATUS_HELP: Record<Status, string> = {
   [STATUS.UPDATED]: 'On the price list and live in Brightpearl, and at least one price differs.\nAction: review the change.',
   [STATUS.UNCHANGED]: 'On the price list and live in Brightpearl, and every compared price is the same.\nNo action needed.',
   [STATUS.NEW]: 'On the price list but not found in Brightpearl under any brand.\nAction: create the product in Brightpearl.',
@@ -85,7 +88,7 @@ const STATUS_HELP = {
 };
 
 /** Hover text for each flag: what it suggests. Thresholds are read when the cell is drawn. */
-function flagHelp(flag) {
+function flagHelp(flag: string): string {
   switch (flag) {
     case FLAG.LARGE:
       return `A price moved by ${thresholds.red}% or more, up or down.\nCheck the change is intended before loading.`;
@@ -110,30 +113,31 @@ function flagHelp(flag) {
   }
 }
 
-const SEVERITY_NAME = { error: 'Error', warn: 'Warning' };
+const SEVERITY_NAME = { error: 'Error', warn: 'Warning' } as const;
 
 /**
  * Status column: the status label first, then one label per flag.
  * Filters on the text of both; sorts errors first, then warnings, then by status order.
  */
-function statusRender(_v, type, row) {
+function statusRender(_v: unknown, type: string, row: ViewRow): string {
+  const status = row.status as Status;
   if (type === 'display') {
-    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" tabindex="0" data-tip="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not found'}`)}">${esc(row.status)}</span>`;
+    const label = `<span class="tag tag-status tag-${STATUS_STYLE[status]}" tabindex="0" data-tip="${esc(`${row.status}\n${STATUS_HELP[status]}\n\nBrightpearl: ${row.bpState || 'not found'}`)}">${esc(row.status)}</span>`;
     const flags = row.flags.map((f) => {
       const tip = `${f.flag} (${SEVERITY_NAME[f.severity]})\n${flagHelp(f.flag)}\n\nThis SKU: ${f.detail}`;
-      return `<span class="tag tag-flag-${f.severity}" tabindex="0" data-tip="${esc(tip)}">${SHORT[f.flag]}</span>`;
+      return `<span class="tag tag-flag-${f.severity}" tabindex="0" data-tip="${esc(tip)}">${SHORT[f.flag as FlagName]}</span>`;
     });
-    return [status, ...flags].join('');
+    return [label, ...flags].join('');
   }
   if (type === 'sort' || type === 'type') {
-    return `${2 - row.severityRank}${String(STATUS_ORDER.indexOf(row.status)).padStart(2, '0')}`;
+    return `${2 - row.severityRank}${String(STATUS_ORDER.indexOf(status)).padStart(2, '0')}`;
   }
   // Searchable by the short label shown and by the full flag name.
-  return `${row.status} ${row.flags.map((f) => (SHORT[f.flag] === f.flag ? f.flag : `${SHORT[f.flag]} ${f.flag}`)).join(' ')}`;
+  return `${row.status} ${row.flags.map((f) => (SHORT[f.flag as FlagName] === f.flag ? f.flag : `${SHORT[f.flag as FlagName]} ${f.flag}`)).join(' ')}`;
 }
 
 /** Product name at a fixed width; long names are cut with an ellipsis and shown in full on hover. */
-function nameRender(v, type) {
+function nameRender(v: string | null, type: string): string {
   if (type !== 'display') return v ?? '';
   return v ? `<span class="name-cell" data-tip="${esc(v)}">${esc(v)}</span>` : '';
 }
@@ -141,14 +145,18 @@ function nameRender(v, type) {
 // ---------- columns ----------
 
 // Controls go on the column-title row (header row 1), not the group row above it.
-const cc = (search) => ({ target: 1, content: ['order', ['orderAsc', 'orderDesc', 'orderClear', 'spacer', search, 'searchClear']] });
+const cc = (search: string) =>
+  ({ target: 1, content: ['order', ['orderAsc', 'orderDesc', 'orderClear', 'spacer', search, 'searchClear']] }) as ColumnOptions['columnControl'];
 const ccText = cc('searchText');
 const ccNumber = cc('searchNumber');
 const ccList = cc('searchList');
 
+type GroupKey = PriceField | 'id' | 'details';
+type ColumnDef = ColumnOptions & { data: string; title: string; group: GroupKey; role?: 'key' | 'detail' };
+
 /** Column definitions, with the group each belongs to (for collapse / hide). */
-function columnDefs() {
-  const cols = [
+function columnDefs(): ColumnDef[] {
+  const cols: ColumnDef[] = [
     { data: 'sku', title: 'SKU', render: DataTable.render.text(), columnControl: ccText, group: 'id', className: 'col-sku' },
     { data: 'itemName', title: 'Product name', render: nameRender, columnControl: ccText, group: 'id', className: 'col-name' },
     { data: 'status', title: 'Status', render: statusRender, type: 'string', columnControl: ccText, group: 'id', className: 'col-status' },
@@ -170,10 +178,10 @@ function columnDefs() {
   return cols;
 }
 
-const GROUPS = [...PRICE_FIELDS.map((f) => ({ key: f, title: FIELD_LABELS[f] })), { key: 'details', title: 'Details' }];
+const GROUPS: Array<{ key: GroupKey; title: string }> = [...PRICE_FIELDS.map((f) => ({ key: f, title: FIELD_LABELS[f] })), { key: 'details', title: 'Details' }];
 
 /** Two header rows: group titles (clickable to collapse), then column titles. */
-function buildTable(container, cols) {
+function buildTable(container: HTMLElement, cols: ColumnDef[]): HTMLTableElement {
   const table = document.createElement('table');
   table.className = 'display compact cell-border nowrap';
   table.style.width = '100%';
@@ -191,119 +199,147 @@ function buildTable(container, cols) {
   return table;
 }
 
-/**
- * Create the table. Returns the DataTables API instance.
- * @param {HTMLElement} container
- * @param {{ onDraw?: () => void }} hooks
- */
-export function createTable(container, { onDraw } = {}) {
-  const cols = columnDefs();
-  const el = buildTable(container, cols);
-  const indexes = (pred) => cols.map((c, i) => (pred(c) ? i : -1)).filter((i) => i >= 0);
-  const collapsed = new Set();
-  const hidden = new Set();
+/** The results table: DataTables plus group collapse / hide and a top scrollbar. */
+export class ResultsTable {
+  readonly dt: Api<ViewRow>;
+  private readonly cols = columnDefs();
+  private readonly collapsed = new Set<GroupKey>();
+  private readonly hidden = new Set<GroupKey>();
 
-  // A group's columns are visible unless the group is hidden; when collapsed only its key column shows.
-  const applyVisibility = (dt) => {
-    for (const g of GROUPS) {
-      cols.forEach((c, i) => {
-        if (c.group !== g.key) return;
-        const show = !hidden.has(g.key) && (c.role === 'key' || !collapsed.has(g.key));
-        if (dt.column(i).visible() !== show) dt.column(i).visible(show, false);
-      });
-      const head = container.querySelector(`th.group-head[data-group="${g.key}"] .caret`);
-      if (head) head.textContent = collapsed.has(g.key) ? '▸' : '▾';
-    }
-    dt.columns.adjust().draw(false);
-  };
+  constructor(private readonly container: HTMLElement) {
+    const table = buildTable(container, this.cols);
+    const self = this;
 
-  const groupButton = (g) => ({
-    text: g.title,
-    attr: { title: `Show or hide ${g.title}` },
-    init() {
-      this.active(true);
-    },
-    action(e, dt, node) {
-      if (hidden.has(g.key)) hidden.delete(g.key);
-      else hidden.add(g.key);
-      this.active(!hidden.has(g.key));
-      applyVisibility(dt);
-    },
-  });
-
-  const dt = new DataTable(el, {
-    data: [],
-    columns: cols.map(({ group, role, ...c }) => c),
-    order: [], // keep the data order: largest cost change first
-    ordering: { indicators: false, handler: false }, // ColumnControl's order buttons do the sorting
-    columnControl: ccText,
-    deferRender: true,
-    pageLength: 50,
-    lengthMenu: [25, 50, 100, 250, 500],
-    scrollX: true,
-    fixedColumns: { start: 1 },
-    autoWidth: true, // re-measure columns after collapsing or hiding groups
-    layout: {
-      topStart: {
-        buttons: [
-          { extend: 'colvis', text: 'Columns', columns: cols.map((_, i) => i).slice(1) },
-          ...GROUPS.map(groupButton),
-          {
-            text: 'Collapse all',
-            action(e, dt) {
-              const all = GROUPS.every((g) => collapsed.has(g.key));
-              GROUPS.forEach((g) => (all ? collapsed.delete(g.key) : collapsed.add(g.key)));
-              this.text(all ? 'Collapse all' : 'Expand all');
-              applyVisibility(dt);
-            },
-          },
-        ],
+    const groupButton = (g: { key: GroupKey; title: string }) => ({
+      text: g.title,
+      attr: { title: `Show or hide ${g.title}` },
+      init(this: any) {
+        this.active(true);
       },
-      topEnd: 'search',
-      bottomStart: ['pageLength', 'info'],
-      bottomEnd: 'paging',
-    },
-    language: {
-      search: '',
-      searchPlaceholder: 'Search all columns',
-      info: '_TOTAL_ SKUs shown',
-      infoFiltered: ' of _MAX_',
-      infoEmpty: '0 SKUs shown',
-      zeroRecords: 'No rows match',
-      emptyTable: 'No data',
-    },
-    rowCallback(row, data) {
-      row.classList.toggle('sev-error', data.severity === 'error');
-      row.classList.toggle('sev-warn', data.severity === 'warn');
-      // Shade Δ% cells by threshold (a class on the cell; CSS :has() was too slow).
-      for (const span of row.querySelectorAll('span.pct')) {
-        const td = span.parentElement;
-        td.classList.toggle('cell-red', span.classList.contains('pct-red'));
-        td.classList.toggle('cell-amber', span.classList.contains('pct-amber'));
-      }
-    },
-  });
+      action(this: any) {
+        if (self.hidden.has(g.key)) self.hidden.delete(g.key);
+        else self.hidden.add(g.key);
+        this.active(!self.hidden.has(g.key));
+        self.applyVisibility();
+      },
+    });
 
-  // Group headings collapse their group to its Δ% (or Product type) column.
-  container.addEventListener('click', (e) => {
-    const th = e.target.closest('th.group-head');
-    if (!th) return;
-    const g = th.dataset.group;
-    if (collapsed.has(g)) collapsed.delete(g);
-    else collapsed.add(g);
-    applyVisibility(dt);
-  });
+    this.dt = new DataTable<ViewRow>(table, {
+      data: [],
+      columns: this.cols.map(({ group: _g, role: _r, ...c }) => c),
+      order: [], // keep the data order: largest cost change first
+      ordering: { indicators: false, handler: false }, // ColumnControl's order buttons do the sorting
+      columnControl: ccText,
+      deferRender: true,
+      pageLength: 50,
+      lengthMenu: [25, 50, 100, 250, 500],
+      scrollX: true,
+      fixedColumns: { start: 1 },
+      autoWidth: true, // re-measure columns after collapsing or hiding groups
+      layout: {
+        topStart: {
+          buttons: [
+            { extend: 'colvis', text: 'Columns', columns: this.cols.map((_, i) => i).slice(1) },
+            ...GROUPS.map(groupButton),
+            {
+              text: 'Collapse all',
+              action(this: any) {
+                const all = GROUPS.every((g) => self.collapsed.has(g.key));
+                GROUPS.forEach((g) => (all ? self.collapsed.delete(g.key) : self.collapsed.add(g.key)));
+                this.text(all ? 'Collapse all' : 'Expand all');
+                self.applyVisibility();
+              },
+            },
+          ],
+        },
+        topEnd: 'search',
+        bottomStart: ['pageLength', 'info'],
+        bottomEnd: 'paging',
+      },
+      language: {
+        search: '',
+        searchPlaceholder: 'Search all columns',
+        lengthMenu: '_MENU_ per page',
+        info: '_TOTAL_ SKUs shown',
+        infoFiltered: ' of _MAX_',
+        infoEmpty: '0 SKUs shown',
+        zeroRecords: 'No rows match',
+        emptyTable: 'No data',
+      },
+      rowCallback(row: HTMLElement, data: ViewRow) {
+        row.classList.toggle('sev-error', data.severity === 'error');
+        row.classList.toggle('sev-warn', data.severity === 'warn');
+        // Shade Δ% cells by threshold (a class on the cell; CSS :has() was too slow).
+        for (const span of row.querySelectorAll('span.pct')) {
+          const td = span.parentElement!;
+          td.classList.toggle('cell-red', span.classList.contains('pct-red'));
+          td.classList.toggle('cell-amber', span.classList.contains('pct-amber'));
+        }
+      },
+    } as any);
 
-  addTopScrollbar(dt);
-  if (onDraw) dt.on('draw', onDraw);
-  return dt;
+    // Group headings collapse their group to its Δ% (or Product type) column.
+    container.addEventListener('click', (e) => {
+      const th = (e.target as Element).closest<HTMLElement>('th.group-head');
+      if (!th) return;
+      const g = th.dataset.group as GroupKey;
+      if (this.collapsed.has(g)) this.collapsed.delete(g);
+      else this.collapsed.add(g);
+      this.applyVisibility();
+    });
+
+    addTopScrollbar(this.dt);
+  }
+
+  /** Thresholds used to shade Δ% cells and in the flag help text. Redraw to apply. */
+  static setThresholds(opts: FlagOptions): void {
+    thresholds = { ...opts };
+  }
+
+  /** Replace the rows and refresh list filters (e.g. Status). */
+  setRows(rows: ViewRow[]): void {
+    this.dt.clear().rows.add(rows).draw();
+    (this.dt.columns() as any).columnControl.searchList('refresh');
+  }
+
+  /** The app's own filter (summary cards and switches), alongside DataTables' search and column filters. */
+  setFilter(keep: (row: ViewRow) => boolean): void {
+    (this.dt.search as any).fixed('app', (_data: unknown, row: ViewRow) => keep(row));
+    this.dt.draw(false);
+  }
+
+  /** Row objects changed in place (flags): make DataTables re-read them for sorting, filtering and display. */
+  invalidate(): void {
+    this.dt.rows().invalidate('data');
+  }
+
+  /** Clear the global search, column filters and sorting (back to largest change first). */
+  clearFilters(): void {
+    this.dt.search('');
+    (this.dt.columns() as any).columnControl.searchClear();
+    this.dt.order([]);
+  }
+
+  /** A group's columns show unless it is hidden; when collapsed only its key column shows. */
+  private applyVisibility(): void {
+    for (const g of GROUPS) {
+      this.cols.forEach((c, i) => {
+        if (c.group !== g.key) return;
+        const show = !this.hidden.has(g.key) && (c.role === 'key' || !this.collapsed.has(g.key));
+        if (this.dt.column(i).visible() !== show) this.dt.column(i).visible(show, false);
+      });
+      const caret = this.container.querySelector(`th.group-head[data-group="${g.key}"] .caret`);
+      if (caret) caret.textContent = this.collapsed.has(g.key) ? '▸' : '▾';
+    }
+    this.dt.columns.adjust().draw(false);
+  }
 }
 
-/** A second horizontal scrollbar above the table, kept in step with the one below. */
-function addTopScrollbar(dt) {
+/** A second horizontal scrollbar above the table, kept in step with the table body. */
+function addTopScrollbar(dt: Api<ViewRow>): void {
   const wrap = dt.table().container();
-  const scroll = wrap.querySelector('.dt-scroll');
-  const body = wrap.querySelector('.dt-scroll-body');
+  const scroll = wrap.querySelector('.dt-scroll')!;
+  const body = wrap.querySelector<HTMLElement>('.dt-scroll-body')!;
   const bar = document.createElement('div');
   bar.className = 'top-scroll';
   const inner = document.createElement('div');
@@ -313,14 +349,12 @@ function addTopScrollbar(dt) {
   // Copy the position across, and remember it so that side's own scroll event (which
   // arrives a frame later) is recognised as the echo and not copied back, which made
   // the two bars fight while dragging.
-  const echo = new Map();
-  const sync = (from, to) => () => {
+  const echo = new Map<HTMLElement, number>();
+  const sync = (from: HTMLElement, to: HTMLElement) => () => {
     const x = from.scrollLeft;
-    if (echo.has(from) && Math.abs(echo.get(from) - x) < 1) {
-      echo.delete(from);
-      return;
-    }
+    const e = echo.get(from);
     echo.delete(from);
+    if (e !== undefined && Math.abs(e - x) < 1) return;
     if (Math.abs(to.scrollLeft - x) < 1) return;
     echo.set(to, x);
     to.scrollLeft = x;
@@ -337,10 +371,4 @@ function addTopScrollbar(dt) {
   };
   dt.on('draw column-visibility.dt', () => requestAnimationFrame(resize));
   new ResizeObserver(resize).observe(body);
-}
-
-/** Replace the table's rows and refresh list filters (e.g. Status). */
-export function setRows(dt, rows) {
-  dt.clear().rows.add(rows).draw();
-  dt.columns().columnControl.searchList('refresh');
 }

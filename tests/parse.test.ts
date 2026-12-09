@@ -2,16 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as XLSX from 'xlsx';
-import { parseFile, uniqueHeaders } from '../src/parse.js';
-import { mapColumns, normaliseRows } from '../src/normalise.js';
+import { parseFile, uniqueHeaders } from '../src/lib/parse';
+import { mapColumns, normaliseRows } from '../src/lib/normalise';
+import type { Cell, SourceRow } from '../src/lib/types';
+
+const cell = (row: SourceRow | undefined, header: string) => row![header] as Cell;
 
 /** Write a workbook to bytes and parse it back, as the browser would. */
-function roundTrip(wb, bookType = 'biff8') {
+function roundTrip(wb: XLSX.WorkBook, bookType: XLSX.BookType = 'biff8') {
   const out = XLSX.write(wb, { bookType, type: 'array' });
   return parseFile(new Uint8Array(out));
 }
 
-function bookWith(sheets) {
+function bookWith(sheets: Array<[string, XLSX.WorkSheet]>) {
   const wb = XLSX.utils.book_new();
   for (const [name, ws] of sheets) XLSX.utils.book_append_sheet(wb, ws, name);
   return wb;
@@ -28,15 +31,15 @@ describe('parse: sheet and header detection', () => {
     ['BD2', '--', 3, 4],
   ]);
 
-  for (const bookType of ['biff8', 'xlsx']) {
+  for (const bookType of ['biff8', 'xlsx'] as const) {
     it(`picks the first sheet with a SKU header, not the first sheet (${bookType})`, () => {
       const p = roundTrip(bookWith([['Notes', notes], ['Column headers', data]]), bookType);
       expect(p.sheetName).toBe('Column headers');
       expect(p.headerRow).toBe(3);
       expect(p.headers).toEqual(['SKU', 'Price (GBPCOST)', 'Length', 'Length (2)']);
       expect(p.rows.map((r) => r.__row)).toEqual([4, 6]); // empty row 5 skipped
-      expect(p.rows[0]['Length (2)'].v).toBe(2);
-      expect(p.rows[1]['Price (GBPCOST)'].text).toBe('--');
+      expect(cell(p.rows[0], 'Length (2)').v).toBe(2);
+      expect(cell(p.rows[1], 'Price (GBPCOST)').text).toBe('--');
     });
   }
 
@@ -51,13 +54,13 @@ describe('parse: SKUs are read as text', () => {
   const p = roundTrip(bookWith([['Products', ws]]));
 
   it('keeps leading zeros shown by a number format', () => {
-    expect(p.rows[0].SKU.text).toBe('012345');
+    expect(cell(p.rows[0], 'SKU').text).toBe('012345');
   });
   it('never turns a long numeric SKU into 1.23E+11', () => {
-    expect(p.rows[1].SKU.text).toBe('123456789012');
+    expect(cell(p.rows[1], 'SKU').text).toBe('123456789012');
   });
   it('keeps internal spaces', () => {
-    expect(p.rows[2].SKU.text).toBe('4240 X10');
+    expect(cell(p.rows[2], 'SKU').text).toBe('4240 X10');
   });
 });
 
@@ -68,12 +71,12 @@ describe('parse: CSV', () => {
   const f = normaliseRows(p, mapping);
 
   it('keeps CSV values as text so leading zeros survive', () => {
-    expect(p.rows[0].SKU.text).toBe('012345');
+    expect(cell(p.rows[0], 'SKU').text).toBe('012345');
     expect([...f.records.keys()]).toEqual(['012345', '4240 X10']);
   });
   it('cleans prices and counts the blank SKU', () => {
-    expect(f.records.get('012345').fields).toMatchObject({ gbpCost: null, listPrice: 1234.5 });
-    expect(f.records.get('4240 X10').fields).toMatchObject({ gbpCost: 0, listPrice: null });
+    expect(f.records.get('012345')!.fields).toMatchObject({ gbpCost: null, listPrice: 1234.5 });
+    expect(f.records.get('4240 X10')!.fields).toMatchObject({ gbpCost: 0, listPrice: null });
     expect(f.blankSkus).toBe(1);
   });
 });
@@ -87,8 +90,8 @@ describe('uniqueHeaders', () => {
 });
 
 // The price list template named in SPEC.md. Skipped until they are placed in tests/fixtures/.
-const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
-const read = (name) => parseFile(new Uint8Array(readFileSync(fixture(name))));
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const read = (name: string) => parseFile(new Uint8Array(readFileSync(fixture(name))));
 
 describe.skipIf(!existsSync(fixture('SKU_-__Prices_2.xls')))('fixture: SKU_-__Prices_2.xls (price list template)', () => {
   it('finds the "Column headers" sheet and maps the price columns', () => {
@@ -103,7 +106,7 @@ describe.skipIf(!existsSync(fixture('SKU_-__Prices_2.xls')))('fixture: SKU_-__Pr
 describe('parse: text encodings', () => {
   it('reads a Windows-1252 CSV pound sign', () => {
     const bytes = new Uint8Array([...new TextEncoder().encode('SKU,Price (LIST)\n1,'), 0xa3, ...new TextEncoder().encode('9.99\n')]);
-    expect(parseFile(bytes).rows[0]['Price (LIST)'].text).toBe('£9.99');
+    expect(cell(parseFile(bytes).rows[0], 'Price (LIST)').text).toBe('£9.99');
   });
   it('strips a UTF-8 byte-order mark from the first header', () => {
     expect(parseFile(new TextEncoder().encode('﻿SKU,X\nA,1\n')).headers[0]).toBe('SKU');

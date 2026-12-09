@@ -1,5 +1,5 @@
 // Writes a small made-up price list to tests/fixtures/samples/, for trying the
-// upload screen by hand:  node tests/make-samples.js
+// upload screen by hand:  node tests/make-samples.ts
 // (Statuses depend on what the product API returns; the notes below assume Black Diamond products like these.)
 import * as fs from 'node:fs';
 import * as XLSX from 'xlsx';
@@ -9,13 +9,14 @@ XLSX.set_fs(fs);
 const dir = new URL('./fixtures/samples/', import.meta.url);
 fs.mkdirSync(dir, { recursive: true });
 
-function writeBook(name, sheets) {
+function writeBook(name: string, sheets: Array<[string, XLSX.WorkSheet]>) {
   const wb = XLSX.utils.book_new();
   for (const [sheetName, ws] of sheets) XLSX.utils.book_append_sheet(wb, ws, sheetName);
   XLSX.writeFile(wb, new URL(name, dir).pathname, { bookType: 'biff8' });
 }
 const PL_HEADERS = ['SKU', 'Description', 'Price (EURCOST)', 'Price (GBPCOST)', 'Price (LANDCOST)', 'Price (LIST)', 'Price (RETAIL)'];
-const pl = (sku, desc, gbp, land, list, retail) => [sku, desc, '', gbp, land, list, retail];
+type Price = number | string;
+const pl = (sku: string, desc: string, gbp: Price, land: Price, list: Price, retail: Price) => [sku, desc, '', gbp, land, list, retail];
 const notes = XLSX.utils.aoa_to_sheet([['Instructions'], ['Fill in the Column headers sheet. Prices ex-VAT, GBP.']]);
 const sheet = XLSX.utils.aoa_to_sheet([
   PL_HEADERS,

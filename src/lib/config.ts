@@ -1,9 +1,11 @@
 // Column mappings, thresholds and bundle pattern. Edit here, not in the modules.
 
-/** The four compared price fields, in display order. */
-export const PRICE_FIELDS = ['gbpCost', 'landedCost', 'listPrice', 'retailPrice'];
+import type { BpSetKey, FieldKey, Mapping, PriceField, SourceKind } from './types';
 
-export const FIELD_LABELS = {
+/** The four compared price fields, in display order. */
+export const PRICE_FIELDS: readonly PriceField[] = ['gbpCost', 'landedCost', 'listPrice', 'retailPrice'];
+
+export const FIELD_LABELS: Record<Exclude<FieldKey, 'bpStatus'>, string> = {
   sku: 'SKU',
   gbpCost: 'Cost',
   landedCost: 'Landed',
@@ -18,10 +20,8 @@ export const FIELD_LABELS = {
 };
 
 /**
- * Field -> exact header name (price list) or API field name (api). Matching is by exact header
- * (after trimming), never by column position.
- * `required` fields block a slot until mapped; the others show a mapping
- * dropdown when missing but do not block.
+ * Field -> exact header name (price list) or API field name (api). Matching is
+ * by exact header (after trimming), never by column position.
  */
 export const COLUMN_MAP = {
   priceList: {
@@ -30,9 +30,9 @@ export const COLUMN_MAP = {
     landedCost: 'Price (LANDCOST)',
     listPrice: 'Price (LIST)',
     retailPrice: 'Price (RETAIL)',
-    eurCost: 'Price (EURCOST)', // read but ignored in v1
+    eurCost: 'Price (EURCOST)', // read but not compared
   },
-  // Product API fields (see API_INCLUDE). itemName is built from productName and variant in api.js.
+  // Product API fields (see API_INCLUDE). itemName is built from productName and variant in api.ts.
   api: {
     sku: 'sku',
     gbpCost: 'costPrice',
@@ -46,20 +46,19 @@ export const COLUMN_MAP = {
     onHand: 'onHand',
     bpStatus: 'status',
   },
-};
+} satisfies Record<SourceKind, Mapping>;
 
-export const REQUIRED_FIELDS = {
+/** Fields that block the price list until mapped. */
+export const REQUIRED_FIELDS: Record<SourceKind, FieldKey[]> = {
   priceList: ['sku'],
   api: ['sku'],
 };
 
-/** Fields offered a mapping dropdown when their header is missing. */
-export const MAPPABLE_FIELDS = {
-  priceList: ['sku', ...PRICE_FIELDS],
-};
+/** Price-list fields offered a mapping dropdown when their header is missing. */
+export const MAPPABLE_FIELDS: FieldKey[] = ['sku', ...PRICE_FIELDS];
 
-export const PRICE_KIND_FIELDS = new Set([...PRICE_FIELDS, 'eurCost']);
-export const NUMBER_KIND_FIELDS = new Set(['onHand']);
+export const PRICE_KIND_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>([...PRICE_FIELDS, 'eurCost']);
+export const NUMBER_KIND_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['onHand']);
 
 /** Header cell that marks the sheet and row to read. */
 export const SKU_HEADER = 'SKU';
@@ -70,10 +69,10 @@ export const SKU_HEADER = 'SKU';
  */
 export const BUNDLE_PATTERN = /\sX\d+$/;
 
-/** Flag thresholds (phase 2). Percent. */
+/** Default flag thresholds, in percent. */
 export const THRESHOLDS = { amber: 5, red: 10 };
 
-/** Product API: fetched through the dev/preview server, which adds the credentials (server/product-api.js). */
+/** Product API: fetched through the dev/preview server, which adds the credentials (server/product-api.ts). */
 export const API_URL = 'api/product';
 
 /** Columns asked for on top of productId, productName and variant. costPrice and landedCostPrice need a staff token. */
@@ -83,11 +82,11 @@ export const API_INCLUDE = ['sku', 'costPrice', 'landedCostPrice', 'listPrice', 
 export const SKU_LOOKUP_BATCH = 100;
 
 /**
- * Brightpearl product status -> the sets classify.js works with:
+ * Brightpearl product status -> the sets classify.ts works with:
  * LD = Live + Discontinued, L = Live, A = Archived. Unknown statuses count as LD
  * (so they show as Discontinued) and are reported.
  */
-export const STATUS_SETS = {
+export const STATUS_SETS: Record<string, BpSetKey[]> = {
   LIVE: ['LD', 'L'],
   DISCONTINUED: ['LD'],
   ARCHIVED: ['A'],

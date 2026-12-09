@@ -1,6 +1,7 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { productApi } from './server/product-api.js';
+import { productApi } from './server/product-api';
 
 export default defineConfig(({ mode }) => {
   // Load every variable in .env (not only VITE_*), for the server side only.
@@ -11,7 +12,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     plugins: [tailwindcss(), productApi(env)],
     test: {
-      include: ['tests/**/*.test.js'],
+      include: ['tests/**/*.test.ts'],
     },
   };
 });

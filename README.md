@@ -9,22 +9,32 @@ npm install
 cp .env.example .env   # then fill in RAE_ACC_REF and RAE_API_TOKEN
 npm run dev            # http://localhost:5173
 npm test               # unit tests
-npm run build          # build into dist/
+npm run typecheck      # TypeScript, strict
+npm run build          # typecheck, then build into dist/
 npm run preview        # serve dist/ with the API proxy
 ```
 
+## Code layout
+
+TypeScript (strict), no UI framework.
+
+- `src/lib/` — the pipeline, pure and DOM-free: `parse` → `normalise` → `classify` → `flags` → `viewmodel`, plus `api` (product API) and `config`. Shared shapes are in `types.ts`.
+- `src/components/` — one class per piece of UI, each rendering into a mount point in `index.html`: `UploadCard`, `BrandPicker`, `LoadingOverlay`, `ResultsHeader`, `SummaryCards`, `ThresholdControls`, `ResultsTable`, `Tooltip`.
+- `src/main.ts` — app state, and wiring the components together.
+- `server/product-api.ts` — the API proxy (below).
+
 ## Product API
 
-The browser calls `/api/product` on the same server. A small Vite plugin (`server/product-api.js`) forwards that to `https://rae.tools/api/product-resource/product` and adds the `acc-ref` and `token` headers from `.env`, so the credentials never reach the browser or the built files. It runs under `npm run dev` and `npm run preview`; opening `dist/` with any other static server will not reach the API. When the tool moves into the internal tool base, that app's backend should serve the same `/api/product` route.
+The browser calls `/api/product` on the same server. A small Vite plugin (`server/product-api.ts`) forwards that to `https://rae.tools/api/product-resource/product` and adds the `acc-ref` and `token` headers from `.env`, so the credentials never reach the browser or the built files. It runs under `npm run dev` and `npm run preview`; opening `dist/` with any other static server will not reach the API. When the tool moves into the internal tool base, that app's backend should serve the same `/api/product` route.
 
 - `.env` is ignored by git; `.env.example` shows the variables. `RAE_API_URL` overrides the endpoint.
 - **Fields requested** (`include=`): `sku, costPrice, landedCostPrice, listPrice, retailPrice, status, brandName, productTypeName, onHand`, plus the defaults `productId, productName, variant`. `costPrice` and `landedCostPrice` are staff-only, so the token must have staff access.
-- **Brand.** The price list has no brand, so it is chosen from `src/brands.json` (pre-selected when the filename names one) and sent as `brandName=`.
+- **Brand.** The price list has no brand, so it is chosen from `src/lib/brands.json` (pre-selected when the filename names one) and sent as `brandName=`.
 - **SKUs not found under the brand** are looked up by SKU (`sku=A,B,…`, 100 per request). Any found are compared as normal and flagged "Brand", so a product filed under another brand is not reported as New. SKUs containing `,` or `%` are skipped, since the API reads those as OR and wildcard.
-- **Statuses** map to the sets the classifier uses: `LIVE` → Live, `DISCONTINUED` → Discontinued, `ARCHIVED` → Archived (`STATUS_SETS` in `src/config.js`). Any other status is treated as Discontinued and reported above the results.
+- **Statuses** map to the sets the classifier uses: `LIVE` → Live, `DISCONTINUED` → Discontinued, `ARCHIVED` → Archived (`STATUS_SETS` in `src/lib/config.ts`). Any other status is treated as Discontinued and reported above the results.
 - **Product name** is `productName`, with the option values from `variant` in brackets.
 
-A sample price list: `node tests/make-samples.js` writes one to `tests/fixtures/samples/`.
+A sample price list: `node tests/make-samples.ts` writes one to `tests/fixtures/samples/`.
 
 ## Status
 
@@ -41,7 +51,7 @@ A sample price list: `node tests/make-samples.js` writes one to `tests/fixtures/
 - **"Any mapped price differs".** A blank price-list value is not a change (it becomes a `Missing price` flag in phase 2). A price-list value where Brightpearl has none is a change.
 - **Status precedence.** Conflict wins over every other status. With the API it means one SKU is on two Brightpearl products, one archived and one not.
 - **Discontinued / Archived SKUs not on the price list** get their own statuses (`Discontinued – not on price list`, `Archived – not on price list`), hidden behind a toggle.
-- **Bundle pattern** is `/\sX\d+$/` (a space, then `X` and digits at the end, e.g. `4240 X10`), in `src/config.js`. Still an open item in the spec.
+- **Bundle pattern** is `/\sX\d+$/` (a space, then `X` and digits at the end, e.g. `4240 X10`), in `src/lib/config.ts`. Still an open item in the spec.
 - **Header row.** The first row with a cell exactly `SKU` (case-insensitive) is the header; repeated headers get ` (2)`, ` (3)` so `Length` / `Volume` stay addressable by name.
 
 ## Phase 2 decisions
@@ -61,7 +71,7 @@ A sample price list: `node tests/make-samples.js` writes one to `tests/fixtures/
 
 ## Styling
 
-Tailwind CSS 4 (via `@tailwindcss/vite`), with DataTables' own framework-free styling (`datatables.net-dt`) adjusted in `src/style.css`. There is no page header: the tool is meant to sit inside the internal tool base, which has its own.
+Tailwind CSS 4 (via `@tailwindcss/vite`), with DataTables' own framework-free styling (`datatables.net-dt`) adjusted in `src/style.css`. Every text box and dropdown, DataTables' own included, uses the same `form-control` / `form-select` utilities defined there. There is no page header: the tool is meant to sit inside the internal tool base, which has its own.
 
 ## Privacy
 

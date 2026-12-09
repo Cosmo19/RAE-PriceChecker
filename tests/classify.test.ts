@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { classify, setSummary, STATUS, isBundle } from '../src/classify.js';
-import { makeFile, pl, bp, makeBp } from './helpers.js';
+import { classify, setSummary, STATUS, isBundle } from '../src/lib/classify';
+import { makeFile, pl, bp, makeBp } from './helpers';
+import type { ClassifyResult } from '../src/lib/types';
 
-const statusOf = (result, sku) => result.rows.find((r) => r.sku === sku)?.status;
+const statusOf = (result: ClassifyResult, sku: string) => result.rows.find((r) => r.sku === sku)?.status;
 
 // One file set that exercises every status.
 function fullSet() {
@@ -66,7 +67,7 @@ describe('classify: every status', () => {
   });
 
   it('records which price fields changed', () => {
-    const upd = r.rows.find((x) => x.sku === 'UPD');
+    const upd = r.rows.find((x) => x.sku === 'UPD')!;
     expect(upd.changedFields).toEqual(['gbpCost']);
     expect(upd.current.gbpCost).toBe(10);
     expect(upd.next.gbpCost).toBe(11);
@@ -150,7 +151,7 @@ describe('setSummary', () => {
     const { warnings } = setSummary(fullSet());
     const texts = warnings.map((w) => w.text).join('\n');
     expect(texts).toMatch(/1 SKU\(s\) in the Live export are not in the default export/);
-    expect(warnings.find((w) => /Live export/.test(w.text)).examples).toEqual(['LONLY']);
+    expect(warnings.find((w) => /Live export/.test(w.text))!.examples).toEqual(['LONLY']);
     expect(texts).toMatch(/1 SKU\(s\) appear in both the Archived and default exports/);
   });
 

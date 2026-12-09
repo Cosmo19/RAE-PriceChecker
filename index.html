@@ -6,42 +6,21 @@
     <title>Price List Comparison</title>
   </head>
   <body class="bg-slate-50 text-slate-900">
+    <!-- Mount points only: each component (src/components/) renders its own markup. -->
     <main class="px-4 py-5 sm:px-6">
-      <!-- Screen 1: price list and brand -->
       <section id="screen-upload" class="mx-auto max-w-3xl">
         <h1 class="text-xl font-semibold">Price list comparison</h1>
-        <p class="mb-5 text-sm text-slate-500">
-          Upload a supplier price list and choose its brand. Current prices come from Brightpearl.
-        </p>
-
-        <div id="pricelist-card" class="panel"></div>
-
-        <div class="panel mt-4 p-4">
-          <label for="brand" class="mb-1 block text-sm font-semibold">Brand</label>
-          <select id="brand" class="field w-full sm:w-80"></select>
-          <p id="brand-hint" class="mt-1 text-xs text-slate-500">
-            The price list has no brand column, so choose the brand to compare against.
-          </p>
-        </div>
-
+        <p class="mb-5 text-sm text-slate-500">Upload a supplier price list and choose its brand. Current prices come from Brightpearl.</p>
+        <div id="pricelist-upload"></div>
+        <div id="brand-picker" class="mt-4"></div>
         <div id="fetch-error" class="mt-4"></div>
-
         <div class="mt-5 flex justify-end">
           <button id="analyse" class="btn btn-primary btn-lg" disabled>Analyse</button>
         </div>
       </section>
 
-      <!-- Shown while the product API is working -->
-      <div id="loading" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/30 backdrop-blur-[1px]" role="status" aria-live="polite">
-        <div class="panel w-80 p-6 text-center shadow-lg">
-          <div class="spinner"></div>
-          <div id="loading-text" class="mt-3 text-sm font-medium"></div>
-          <div id="loading-sub" class="mt-1 text-xs text-slate-500"></div>
-          <button id="loading-cancel" class="btn btn-outline mt-4">Cancel</button>
-        </div>
-      </div>
+      <div id="loading" class="hidden"></div>
 
-      <!-- Screen 2: Results -->
       <section id="screen-results" class="hidden">
         <div class="mb-3 flex flex-wrap items-center gap-3">
           <button id="back" class="btn btn-outline">&larr; Back</button>
@@ -49,25 +28,8 @@
           <span id="results-meta" class="text-sm text-slate-500"></span>
         </div>
         <div id="results-warnings" class="mb-3 space-y-2"></div>
-
-        <div class="mb-2 flex flex-wrap gap-2" id="headline-cards"></div>
-        <div class="mb-3 flex flex-wrap gap-2" id="status-cards"></div>
-
-        <div class="panel mb-2 flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-2">
-          <div class="w-52">
-            <label for="amber" class="block text-xs">Amber at <strong><span id="amber-val"></span>%</strong></label>
-            <input type="range" class="w-full" id="amber" min="0.5" max="30" step="0.5" />
-          </div>
-          <div class="w-52">
-            <label for="red" class="block text-xs">Red at <strong><span id="red-val"></span>%</strong></label>
-            <input type="range" class="w-full" id="red" min="1" max="100" step="1" />
-          </div>
-          <label class="switch"><input type="checkbox" id="below-cost" /><span></span>Flag sells below cost</label>
-          <div class="h-6 w-px bg-slate-200"></div>
-          <label class="switch"><input type="checkbox" id="show-unchanged" /><span></span>Show Unchanged</label>
-          <label class="switch"><input type="checkbox" id="show-hidden" /><span></span>Show Discontinued / Archived not on price list</label>
-        </div>
-
+        <div id="summary-cards"></div>
+        <div id="threshold-controls"></div>
         <div class="mb-2 flex flex-wrap items-center gap-2">
           <button id="clear-filters" class="btn btn-outline">Clear filters and sort</button>
           <span class="text-xs text-slate-500">Rows start sorted by largest cost change. Use each column's menu to sort or filter; click a price heading to collapse it.</span>
@@ -76,6 +38,6 @@
       </section>
     </main>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

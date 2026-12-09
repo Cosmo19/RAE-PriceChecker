@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBySkus, ApiError } from '../src/api.js';
-import { suggestBrand } from '../src/upload.js';
-import { classify, STATUS } from '../src/classify.js';
-import { applyFlags, buildRows } from '../src/viewmodel.js';
-import { makeFile, pl, bp } from './helpers.js';
+import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBySkus, ApiError } from '../src/lib/api';
+import { suggestBrand } from '../src/components/BrandPicker';
+import { classify, STATUS } from '../src/lib/classify';
+import { applyFlags, buildRows } from '../src/lib/viewmodel';
+import { makeFile, pl, bp } from './helpers';
 
 describe('productsToSets', () => {
   const products = [
@@ -26,7 +26,7 @@ describe('productsToSets', () => {
 
   it('reads API prices given as strings, to 2 dp', () => {
     const s = productsToSets([{ ...bp('A', null), costPrice: '73.8500000000', listPrice: '110.6400000000' }]);
-    expect(s.LD.records.get('A').fields).toMatchObject({ gbpCost: 73.85, listPrice: 110.64, landedCost: null });
+    expect(s.LD.records.get('A')!.fields).toMatchObject({ gbpCost: 73.85, listPrice: 110.64, landedCost: null });
   });
 
   it('counts statuses', () => {
@@ -44,8 +44,8 @@ describe('productsToSets', () => {
     const P = makeFile('priceList', [pl('A', 10), pl('B', 10)]);
     const files = { P, ...productsToSets([bp('A', 10, { brand: 'Beal' }), bp('B', 10, { brand: 'Petzl', id: 2 })]), brand: 'beal' };
     const rows = applyFlags(buildRows(classify(files)), files);
-    expect(rows.find((r) => r.sku === 'A').flagNames).not.toContain('Brand mismatch');
-    expect(rows.find((r) => r.sku === 'B').flagNames).toContain('Brand mismatch');
+    expect(rows.find((r) => r.sku === 'A')!.flagNames).not.toContain('Brand mismatch');
+    expect(rows.find((r) => r.sku === 'B')!.flagNames).toContain('Brand mismatch');
   });
 });
 
@@ -75,16 +75,17 @@ describe('product helpers', () => {
 
 describe('fetching', () => {
   afterEach(() => vi.unstubAllGlobals());
-  const reply = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  const reply = (status: number, body: unknown) =>
+    vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 
   it('asks for the brand and the fields it needs', async () => {
     const f = reply(200, { response: [bp('A', 1)] });
     vi.stubGlobal('fetch', f);
     expect(await fetchBrandProducts('8b+')).toHaveLength(1);
-    const url = new URL(f.mock.calls[0][0], 'http://x/');
+    const url = new URL(f.mock.calls[0]![0], 'http://x/');
     expect(url.pathname).toBe('/api/product');
     expect(url.searchParams.get('brandName')).toBe('8b+');
-    expect(url.searchParams.get('include').split(',')).toEqual(expect.arrayContaining(['sku', 'costPrice', 'landedCostPrice', 'listPrice', 'retailPrice', 'status']));
+    expect(url.searchParams.get('include')!.split(',')).toEqual(expect.arrayContaining(['sku', 'costPrice', 'landedCostPrice', 'listPrice', 'retailPrice', 'status']));
   });
 
   it("raises the API's own error message", async () => {
@@ -100,6 +101,6 @@ describe('fetching', () => {
     const { skipped } = await fetchBySkus([...skus, 'A,B', '50%']);
     expect(skipped).toBe(2);
     expect(f).toHaveBeenCalledTimes(2);
-    expect(new URL(f.mock.calls[1][0], 'http://x/').searchParams.get('sku').split(',')).toHaveLength(50);
+    expect(new URL(f.mock.calls[1]![0], 'http://x/').searchParams.get('sku')!.split(',')).toHaveLength(50);
   });
 });

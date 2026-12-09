@@ -1,19 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { classify } from '../src/classify.js';
-import { comparePrice, isDecimalSlip, flagRow, flagContext, highestSeverity, median, FLAG, DEFAULT_OPTIONS } from '../src/flags.js';
-import { buildRows, applyFlags, defaultOrder, summarise } from '../src/viewmodel.js';
-import { makeFile, pl, bp, makeBp } from './helpers.js';
+import { classify } from '../src/lib/classify';
+import { comparePrice, isDecimalSlip, flagRow, flagContext, highestSeverity, median, FLAG, DEFAULT_OPTIONS } from '../src/lib/flags';
+import { buildRows, applyFlags, defaultOrder, summarise } from '../src/lib/viewmodel';
+import { makeFile, pl, bp, makeBp } from './helpers';
+import type { Files, Flag, FlagOptions } from '../src/lib/types';
 
 /** Classify a one-SKU (or more) set and return flags for `sku`. */
-function flagsFor(files, sku, opts = DEFAULT_OPTIONS) {
-  const row = classify(files).rows.find((r) => r.sku === sku);
+function flagsFor(files: Files, sku: string, opts: FlagOptions = DEFAULT_OPTIONS): Flag[] {
+  const row = classify(files).rows.find((r) => r.sku === sku)!;
   return flagRow(row, flagContext(files), opts);
 }
-const names = (flags) => flags.map((f) => f.flag);
-const sev = (flags, flag) => flags.find((f) => f.flag === flag)?.severity;
+const names = (flags: Flag[]) => flags.map((f) => f.flag);
+const sev = (flags: Flag[], flag: string) => flags.find((f) => f.flag === flag)?.severity;
 
 // Price list vs Brightpearl, all four prices given as [gbp, land, list, retail].
-function pair(cur, next, extraP = {}, extraB = {}) {
+type Four = Array<number | string | null>;
+function pair(cur: Four, next: Four, extraP = {}, extraB = {}) {
   const [g, l, li, r] = cur, [g2, l2, li2, r2] = next;
   const P = makeFile('priceList', [pl('A', g2, { land: l2, list: li2, retail: r2, ...extraP })]);
   const LD = makeBp([bp('A', g, { land: l, list: li, retail: r, ...extraB })]);
@@ -56,7 +58,7 @@ describe('flag rules', () => {
   it('Large change: |Δ%| ≥ red on any field is an Error', () => {
     const f = flagsFor(pair(same, [10, 11, 22, 24]), 'A'); // list +10%
     expect(sev(f, FLAG.LARGE)).toBe('error');
-    expect(f.find((x) => x.flag === FLAG.LARGE).detail).toMatch(/List \+10\.0%/);
+    expect(f.find((x) => x.flag === FLAG.LARGE)!.detail).toMatch(/List \+10\.0%/);
   });
 
   it('Notable change: amber ≤ |Δ%| < red is a Warn', () => {
@@ -85,7 +87,7 @@ describe('flag rules', () => {
     for (const bad of ['', '--', 0, -1]) {
       const f = flagsFor(pair(same, [bad, 11, 20, 24]), 'A');
       expect(sev(f, FLAG.MISSING_NEW)).toBe('error');
-      expect(f.find((x) => x.flag === FLAG.MISSING_NEW).detail).toMatch(/Cost blank|Cost 0.00|Cost -1.00/);
+      expect(f.find((x) => x.flag === FLAG.MISSING_NEW)!.detail).toMatch(/Cost blank|Cost 0.00|Cost -1.00/);
     }
   });
 
@@ -110,7 +112,7 @@ describe('flag rules', () => {
     const differ = { P: makeFile('priceList', [pl('A', 10), pl('A', 12)]), LD };
     expect(sev(flagsFor(differ, 'A'), FLAG.DUPLICATE)).toBe('error');
     const inExport = { P: makeFile('priceList', [pl('B', 1)]), LD: makeBp([bp('B', 1), bp('B', 1)]) };
-    expect(flagsFor(inExport, 'B').find((f) => f.flag === FLAG.DUPLICATE).detail).toMatch(/Brightpearl \(Live\/Discontinued\)/);
+    expect(flagsFor(inExport, 'B').find((f) => f.flag === FLAG.DUPLICATE)!.detail).toMatch(/Brightpearl \(Live\/Discontinued\)/);
   });
 
   it('Brand mismatch: brand differs from the export’s majority is a Warn', () => {
@@ -146,7 +148,7 @@ describe('phase 2 acceptance: planted decimal slip and a 12% rise are red', () =
   const LD = makeBp([bp('SLIP', 22, { land: 23.76, list: 44, retail: 52.8 }), bp('RISE', 52, { land: 56.16, list: 104, retail: 124.8 })]);
   const files = { P, LD };
   const rows = applyFlags(buildRows(classify(files)), files);
-  const row = (s) => rows.find((r) => r.sku === s);
+  const row = (s: string) => rows.find((r) => r.sku === s)!;
 
   it('decimal slip row is red (Error)', () => {
     expect(row('SLIP').severity).toBe('error');
@@ -167,10 +169,10 @@ describe('view model', () => {
   const rows = applyFlags(buildRows(classify(files)), files);
 
   it('flattens prices with £ and % change', () => {
-    const a = rows.find((r) => r.sku === 'A');
+    const a = rows.find((r) => r.sku === 'A')!;
     expect(a).toMatchObject({ gbpCost_cur: 10, gbpCost_new: 11, gbpCost_diff: 1 });
     expect(a.gbpCost_pct).toBeCloseTo(10);
-    expect(rows.find((r) => r.sku === 'N').gbpCost_pct).toBe(null); // New: nothing to compare
+    expect(rows.find((r) => r.sku === 'N')!.gbpCost_pct).toBe(null); // New: nothing to compare
   });
 
   it('orders by largest absolute GBP cost change, no-change-data last', () => {
@@ -188,7 +190,7 @@ describe('view model', () => {
 describe('helpers', () => {
   it('highestSeverity', () => {
     expect(highestSeverity([])).toBe(null);
-    expect(highestSeverity([{ severity: 'warn' }, { severity: 'error' }])).toBe('error');
+    expect(highestSeverity([{ flag: 'x', detail: '', severity: 'warn' }, { flag: 'y', detail: '', severity: 'error' }])).toBe('error');
   });
   it('median', () => {
     expect(median([3, null, 1, 2])).toBe(2);

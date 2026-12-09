@@ -1,14 +1,33 @@
 // Build normalised files from plain objects, without SheetJS or the API.
-import { mapColumns, normaliseRows } from '../src/normalise.js';
-import { COLUMN_MAP } from '../src/config.js';
+import { mapColumns, normaliseRows } from '../src/lib/normalise';
+import { COLUMN_MAP } from '../src/lib/config';
+import type { FieldKey, NormalisedFile, Product, SourceRow } from '../src/lib/types';
+
+type Value = string | number | null | undefined;
+type PriceListRow = Record<string, Value>;
+
+interface Extra {
+  land?: Value;
+  list?: Value;
+  retail?: Value;
+  id?: number;
+  name?: string;
+  brand?: string;
+  onHand?: number;
+  status?: string;
+}
 
 /** rows: array of { header: value } using the real price-list headers. */
-export function makeFile(kind, rows, overrides) {
+export function makeFile(
+  kind: 'priceList',
+  rows: PriceListRow[],
+  overrides?: Partial<Record<FieldKey, string | null>>,
+): NormalisedFile {
   const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const parsed = {
     headers,
     rows: rows.map((r, i) => {
-      const row = { __row: i + 2 };
+      const row: SourceRow = { __row: i + 2 };
       for (const h of headers) row[h] = { v: r[h] ?? null, text: r[h] == null ? '' : String(r[h]) };
       return row;
     }),
@@ -17,7 +36,7 @@ export function makeFile(kind, rows, overrides) {
   return normaliseRows(parsed, mapping);
 }
 
-export const pl = (sku, gbp, extra = {}) => ({
+export const pl = (sku: string, gbp: Value, extra: Extra = {}): PriceListRow => ({
   SKU: sku,
   'Price (GBPCOST)': gbp,
   'Price (LANDCOST)': extra.land ?? null,
@@ -26,12 +45,12 @@ export const pl = (sku, gbp, extra = {}) => ({
 });
 
 /** Brightpearl set (LD, L or A) from products shaped like the product API's response. */
-export function makeBp(products) {
+export function makeBp(products: Product[]): NormalisedFile {
   return normaliseRows({ rows: products.map((p, i) => ({ ...p, itemName: p.productName, __row: i + 1 })) }, COLUMN_MAP.api);
 }
 
 /** A product as the API returns it; prices come back as strings. */
-export const bp = (sku, gbp, extra = {}) => ({
+export const bp = (sku: string, gbp: Value, extra: Extra = {}): Product => ({
   productId: extra.id ?? 1,
   productName: extra.name ?? `Item ${sku}`,
   variant: null,

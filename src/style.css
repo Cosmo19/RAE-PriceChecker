@@ -6,6 +6,34 @@
   --color-rae-dark: rgb(24 128 24);
 }
 
+/* ---------- form controls: one look for every text box and dropdown ---------- */
+/* Used by .field / .select below, and applied to DataTables' own controls further down. */
+@utility form-control {
+  height: 2.25rem;
+  border: 1px solid var(--color-slate-300);
+  border-radius: var(--radius-md);
+  background-color: #fff;
+  padding: 0 0.625rem;
+  font-size: var(--text-sm);
+  line-height: 1;
+  color: var(--color-slate-900);
+  box-shadow: var(--shadow-xs);
+  &:hover { border-color: var(--color-slate-400); }
+  &:focus { outline: none; border-color: var(--color-rae); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-rae) 25%, transparent); }
+  &:disabled { cursor: not-allowed; opacity: 0.6; }
+}
+
+/* A dropdown: form-control plus its own chevron instead of the browser's arrow. */
+@utility form-select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3e%3cpath fill-rule='evenodd' d='M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z' clip-rule='evenodd'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1.1rem;
+}
+
 /* ---------- small components ---------- */
 @layer components {
   .btn {
@@ -16,7 +44,8 @@
   .btn-lg { @apply px-5 py-2 text-base; }
   .btn-outline { @apply border-slate-300 bg-white text-slate-700 hover:enabled:bg-slate-100; }
   .btn-danger { @apply border-red-300 bg-white text-red-700 hover:enabled:bg-red-50; }
-  .field { @apply rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-rae focus:ring-2 focus:ring-rae/30 focus:outline-none; }
+  .field { @apply form-control; }
+  .select { @apply form-control form-select; }
   .panel { @apply rounded-lg border border-slate-200 bg-white shadow-sm; }
   .alert { @apply rounded-md border px-3 py-2 text-sm; }
   .alert-error { @apply border-red-200 bg-red-50 text-red-800; }
@@ -88,15 +117,41 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 #results-table td.cell-amber { background: var(--color-amber-100); font-weight: 600; }
 #results-table td.cell-red { background: var(--color-red-100); font-weight: 700; }
 
-/* DataTables' default styling, tuned to sit with Tailwind */
-#results-table div.dt-container .dt-search input, #results-table div.dt-container .dt-length select { @apply rounded-md border border-slate-300 bg-white px-2 py-1 text-sm; }
-#results-table div.dt-container .dt-buttons { @apply mb-1; }
-#results-table div.dt-container .dt-button { @apply m-0 mr-1 rounded-md border border-slate-300 bg-white bg-none px-2.5 py-1 text-sm text-slate-700 shadow-none; }
-#results-table div.dt-container .dt-button:hover:not(.disabled) { @apply border-slate-400 bg-slate-100 bg-none; }
-#results-table div.dt-container .dt-button.dt-button-active,
-#results-table div.dt-container .dt-button.dt-button-active:hover:not(.disabled) { @apply border-rae bg-green-50 bg-none text-green-900 shadow-none; }
-#results-table div.dt-container .dt-paging .dt-paging-button.current,
-#results-table div.dt-container .dt-paging .dt-paging-button.current:hover { @apply rounded-md border-rae bg-green-50 bg-none text-green-900!; }
+/* ---------- DataTables' default styling, tuned to sit with Tailwind ---------- */
+/* Selectors mirror DataTables' own so these win (style.css loads after its CSS). */
+
+/* Search box, "per page" dropdown, and the column menus' condition dropdown and text box */
+div.dt-container .dt-search input,
+div.dt-container .dt-length select,
+div.dtcc-dropdown div.dtcc-search > div select,
+div.dtcc-dropdown div.dtcc-search > div input { @apply form-control; }
+div.dt-container .dt-length select,
+div.dtcc-dropdown div.dtcc-search > div select { @apply form-select; }
+div.dt-container .dt-search input { @apply w-60; }
+div.dt-container .dt-length select { @apply mr-1.5 w-auto; }
+div.dt-container .dt-length label, div.dt-container .dt-info { @apply text-sm text-slate-600; }
+
+/* Column menu (ColumnControl) and the "Columns" menu (Buttons): one dropdown look */
+div.dtcc-dropdown,
+div.dt-button-collection { @apply rounded-lg border border-slate-200 bg-white p-1 text-sm shadow-lg; }
+div.dtcc-dropdown button.dtcc-button { @apply rounded-md px-2.5 py-1.5 text-slate-700; }
+div.dtcc-dropdown button.dtcc-button:hover:not(.dtcc-button_disabled) { @apply bg-slate-100; }
+div.dt-button-collection .dt-button { @apply rounded-md px-2.5 py-1.5 text-slate-500; }
+div.dt-button-collection .dt-button.dt-button-active { @apply text-slate-900; }
+div.dt-button-collection .dt-button.dt-button-active:after { @apply font-semibold text-rae; }
+div.dt-button-collection .dt-button:hover:not(.disabled) { @apply bg-slate-100; }
+
+/* Toolbar buttons (only the bar itself, not the items inside the "Columns" menu) */
+div.dt-container div.dt-buttons { @apply mb-1 flex flex-wrap gap-1; }
+div.dt-container div.dt-buttons > .dt-button { @apply m-0 h-8 rounded-md border border-slate-300 bg-white bg-none px-2.5 text-sm text-slate-700 shadow-none; }
+div.dt-container div.dt-buttons > .dt-button:hover:not(.disabled) { @apply border-slate-400 bg-slate-100 bg-none; }
+div.dt-container div.dt-buttons > .dt-button.dt-button-active:not(.disabled),
+div.dt-container div.dt-buttons > .dt-button.dt-button-active:hover:not(.disabled) { @apply border-rae bg-green-50 bg-none text-green-900 shadow-none; }
+
+/* Paging */
+div.dt-container .dt-paging .dt-paging-button { @apply rounded-md text-sm; }
+div.dt-container .dt-paging .dt-paging-button.current,
+div.dt-container .dt-paging .dt-paging-button.current:hover { @apply border-rae bg-green-50 bg-none text-green-900!; }
 
 /* Status column labels: status first, then one per flag */
 .tag { display: inline-block; padding: 0.15rem 0.45rem; margin-right: 0.25rem; border-radius: 0.3rem;
@@ -119,3 +174,7 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 /* Only the top bar is shown; the table body still scrolls by trackpad or Shift+wheel */
 #results-table .dt-scroll-body { scrollbar-width: none; }
 #results-table .dt-scroll-body::-webkit-scrollbar { display: none; }
+
+/* "Columns" opens a menu: same chevron as the dropdowns instead of DataTables' triangle */
+div.dt-container div.dt-buttons > .dt-button.buttons-colvis { @apply form-select pr-8; }
+div.dt-container div.dt-buttons > .dt-button.buttons-colvis span.dt-button-down-arrow { display: none; }

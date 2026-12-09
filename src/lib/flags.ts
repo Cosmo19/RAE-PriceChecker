@@ -1,10 +1,11 @@
 // Price comparison and flag rules. Pure functions: no DOM.
 
-import { PRICE_FIELDS, FIELD_LABELS, THRESHOLDS } from './config.js';
-import { round2 } from './normalise.js';
+import { PRICE_FIELDS, FIELD_LABELS, THRESHOLDS } from './config';
+import { round2 } from './normalise';
+import type { BpSetKey, ClassifiedRow, Files, Flag, FlagOptions, PriceField, SetKey, Severity } from './types';
 
-export const SEVERITY = { ERROR: 'error', WARN: 'warn' };
-const RANK = { error: 2, warn: 1 };
+export const SEVERITY = { ERROR: 'error', WARN: 'warn' } as const satisfies Record<string, Severity>;
+const RANK: Record<Severity, number> = { error: 2, warn: 1 };
 
 export const FLAG = {
   LARGE: 'Large change',
@@ -16,10 +17,16 @@ export const FLAG = {
   DUPLICATE: 'Duplicate SKU',
   BRAND: 'Brand mismatch',
   BELOW_COST: 'Sells below cost',
-};
-export const FLAG_ORDER = Object.values(FLAG);
+} as const;
+export type FlagName = (typeof FLAG)[keyof typeof FLAG];
+export const FLAG_ORDER: FlagName[] = Object.values(FLAG);
 
-export const DEFAULT_OPTIONS = { amber: THRESHOLDS.amber, red: THRESHOLDS.red, sellsBelowCost: false };
+export interface FlagContext {
+  priceListFields: PriceField[];
+  majorityBrand: Record<BpSetKey, string | null>;
+}
+
+export const DEFAULT_OPTIONS: FlagOptions = { amber: THRESHOLDS.amber, red: THRESHOLDS.red, sellsBelowCost: false };
 
 const DECIMAL_TARGETS = [10, 0.1, 100, 0.01];
 const DECIMAL_TOLERANCE = 0.02;
@@ -28,37 +35,31 @@ const DECIMAL_TOLERANCE = 0.02;
  * Current vs new for one price field. pct is a percentage (12.5 = +12.5%),
  * null when current is null or 0 or new is null.
  */
-export function comparePrice(current, next) {
+export function comparePrice(current: number | null, next: number | null) {
   const diff = current != null && next != null ? round2(next - current) : null;
   const pct = current != null && current !== 0 && next != null ? ((next - current) / current) * 100 : null;
   return { current, next, diff, pct };
 }
 
 /** Ratio new ÷ current within 2% of 10, 0.1, 100 or 0.01. */
-export function isDecimalSlip(current, next) {
+export function isDecimalSlip(current: number | null, next: number | null): boolean {
   if (!current || !next || current <= 0 || next <= 0) return false;
   const ratio = next / current;
   return DECIMAL_TARGETS.some((t) => Math.abs(ratio / t - 1) <= DECIMAL_TOLERANCE);
 }
 
-const label = (f) => FIELD_LABELS[f];
-const list = (fields) => fields.map(label).join(', ');
-const pctText = (p) => `${p > 0 ? '+' : ''}${p.toFixed(1)}%`;
+const label = (f: PriceField) => FIELD_LABELS[f];
+const list = (fields: PriceField[]) => fields.map(label).join(', ');
+const pctText = (p: number) => `${p > 0 ? '+' : ''}${p.toFixed(1)}%`;
 
-/**
- * Flags for one classified row (classify.js output).
- * @param row classified row
- * @param ctx {{ priceListFields: string[], majorityBrand: Object<string,string|null> }}
- * @param opts {{ amber: number, red: number, sellsBelowCost: boolean }} percentages
- * @returns {Array<{flag: string, severity: string, detail: string}>}
- */
-export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
-  const out = [];
-  const add = (flag, severity, detail) => out.push({ flag, severity, detail });
+/** Flags for one classified row. Thresholds in opts are percentages. */
+export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions = DEFAULT_OPTIONS): Flag[] {
+  const out: Flag[] = [];
+  const add = (flag: FlagName, severity: Severity, detail: string) => out.push({ flag, severity, detail });
   const matched = row.inP && row.bpSet != null;
 
   if (matched) {
-    const large = [], notable = [], down = [], slip = [], noCurrent = [];
+    const large: string[] = [], notable: string[] = [], down: string[] = [], slip: string[] = [], noCurrent: PriceField[] = [];
     for (const f of row.comparedFields) {
       const { current, next, pct } = comparePrice(row.current[f], row.next[f]);
       if (next == null) continue; // reported as Missing price (price list)
@@ -66,11 +67,11 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
         noCurrent.push(f);
         continue;
       }
-      const a = Math.abs(pct);
-      const text = `${label(f)} ${pctText(pct)}`;
+      const a = Math.abs(pct!);
+      const text = `${label(f)} ${pctText(pct!)}`;
       if (a >= opts.red) large.push(text);
       else if (a >= opts.amber) notable.push(text);
-      if (pct < 0) down.push(text);
+      if (pct! < 0) down.push(text);
       if (isDecimalSlip(current, next)) slip.push(`${label(f)} ${current.toFixed(2)} → ${next.toFixed(2)}`);
     }
     if (large.length) add(FLAG.LARGE, SEVERITY.ERROR, large.join('; '));
@@ -86,18 +87,18 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
       add(
         FLAG.MISSING_NEW,
         SEVERITY.ERROR,
-        bad.map((f) => `${label(f)} ${row.next[f] == null ? 'blank' : row.next[f].toFixed(2)}`).join('; '),
+        bad.map((f) => `${label(f)} ${row.next[f] == null ? 'blank' : row.next[f]!.toFixed(2)}`).join('; '),
       );
     }
   }
 
-  const dups = Object.entries(row.duplicates).filter(([, d]) => d);
+  const dups = (Object.entries(row.duplicates) as Array<[SetKey, ClassifiedRow['duplicates'][SetKey]]>).filter(([, d]) => d);
   if (dups.length) {
-    const differ = dups.some(([, d]) => d.pricesDiffer);
+    const differ = dups.some(([, d]) => d!.pricesDiffer);
     add(
       FLAG.DUPLICATE,
       differ ? SEVERITY.ERROR : SEVERITY.WARN,
-      dups.map(([set, d]) => `${d.count}× in ${SET_NAMES[set]}${d.pricesDiffer ? ' with differing prices' : ''}`).join('; '),
+      dups.map(([set, d]) => `${d!.count}× in ${SET_NAMES[set]}${d!.pricesDiffer ? ' with differing prices' : ''}`).join('; '),
     );
   }
 
@@ -115,11 +116,11 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
   return out;
 }
 
-const SET_NAMES = { P: 'price list', LD: 'Brightpearl (Live/Discontinued)', L: 'Brightpearl (Live)', A: 'Brightpearl (Archived)' };
+const SET_NAMES: Record<SetKey, string> = { P: 'price list', LD: 'Brightpearl (Live/Discontinued)', L: 'Brightpearl (Live)', A: 'Brightpearl (Archived)' };
 
 /** Highest severity of a row's flags: 'error', 'warn' or null. */
-export function highestSeverity(flags) {
-  let best = null;
+export function highestSeverity(flags: Flag[]): Severity | null {
+  let best: Severity | null = null;
   for (const f of flags) if (!best || RANK[f.severity] > RANK[best]) best = f.severity;
   return best;
 }
@@ -128,15 +129,15 @@ export function highestSeverity(flags) {
  * Context shared by every row: which price-list fields exist, and the brand each
  * Brightpearl set should be (the brand chosen for the run, else the set's most common brand).
  */
-export function flagContext(files) {
-  const majorityBrand = {};
-  for (const key of ['LD', 'L', 'A']) majorityBrand[key] = files.brand ?? files[key]?.brands?.[0]?.brand ?? null;
+export function flagContext(files: Files): FlagContext {
+  const majorityBrand = {} as FlagContext['majorityBrand'];
+  for (const key of ['LD', 'L', 'A'] as const) majorityBrand[key] = files.brand ?? files[key]?.brands?.[0]?.brand ?? null;
   return { priceListFields: files.P ? files.P.mappedPriceFields : [], majorityBrand };
 }
 
 /** Median of the non-null values, or null. */
-export function median(values) {
-  const v = values.filter((x) => x != null).sort((a, b) => a - b);
+export function median(values: Array<number | null | undefined>): number | null {
+  const v = values.filter((x): x is number => x != null).sort((a, b) => a - b);
   if (!v.length) return null;
   const m = v.length >> 1;
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
