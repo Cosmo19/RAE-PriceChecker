@@ -1,20 +1,19 @@
 // Results table (DataTables). Cost changes come first: SKU, Status, Flags,
 // then one group per price (Δ%, £ Δ, Now, New), then product details.
 // Sorting and per-column filtering use DataTables' ColumnControl extension;
-// Scroller renders only the visible rows; Buttons hides or collapses groups.
+// Buttons hides or collapses groups. DataTables' own (framework-free) styling,
+// adjusted in style.css to sit with Tailwind.
 
-import DataTable from 'datatables.net-bs5';
-import 'datatables.net-columncontrol-bs5';
-import 'datatables.net-scroller-bs5';
-import 'datatables.net-fixedcolumns-bs5';
-import 'datatables.net-buttons-bs5';
+import DataTable from 'datatables.net-dt';
+import 'datatables.net-columncontrol-dt';
+import 'datatables.net-fixedcolumns-dt';
+import 'datatables.net-buttons-dt';
 import 'datatables.net-buttons/js/buttons.colVis.mjs';
 
-import 'datatables.net-bs5/css/dataTables.bootstrap5.min.css';
-import 'datatables.net-columncontrol-bs5/css/columnControl.bootstrap5.min.css';
-import 'datatables.net-scroller-bs5/css/scroller.bootstrap5.min.css';
-import 'datatables.net-fixedcolumns-bs5/css/fixedColumns.bootstrap5.min.css';
-import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css';
+import 'datatables.net-dt/css/dataTables.dataTables.min.css';
+import 'datatables.net-columncontrol-dt/css/columnControl.dataTables.min.css';
+import 'datatables.net-fixedcolumns-dt/css/fixedColumns.dataTables.min.css';
+import 'datatables.net-buttons-dt/css/buttons.dataTables.min.css';
 
 import { PRICE_FIELDS, FIELD_LABELS } from './config.js';
 import { FLAG, DEFAULT_OPTIONS } from './flags.js';
@@ -57,7 +56,7 @@ const pct = num((v) => {
   return `<span class="pct${band}${dir}">${text}</span>`;
 });
 
-/** Bootstrap colour per status, shared with the summary cards. */
+/** Colour per status (tag-* and accent-* classes in style.css), shared with the summary cards. */
 export const STATUS_STYLE = {
   [STATUS.UPDATED]: 'warning',
   [STATUS.UNCHANGED]: 'secondary',
@@ -75,12 +74,12 @@ export const STATUS_STYLE = {
 const STATUS_HELP = {
   [STATUS.UPDATED]: 'On the price list and live in Brightpearl, and at least one price differs.\nAction: review the change.',
   [STATUS.UNCHANGED]: 'On the price list and live in Brightpearl, and every compared price is the same.\nNo action needed.',
-  [STATUS.NEW]: 'On the price list but not in any Brightpearl export.\nAction: create the product in Brightpearl.',
+  [STATUS.NEW]: 'On the price list but not found in Brightpearl under any brand.\nAction: create the product in Brightpearl.',
   [STATUS.RELISTED_DISC]: 'On the price list but discontinued in Brightpearl, so the supplier still makes it.\nAction: reinstate it in Brightpearl, or fix the data.',
   [STATUS.RELISTED_ARCH]: 'On the price list but archived in Brightpearl.\nAction: decide whether to bring it back.',
   [STATUS.BUNDLE]: 'A bundle SKU (ending in X and a number) in Brightpearl that is not on the price list.\nAction: it may need repricing from its single-item price.',
   [STATUS.MISSING]: 'Live in Brightpearl but not on the price list.\nAction: candidate to discontinue; check with the supplier.',
-  [STATUS.CONFLICT]: 'In both the Archived and default exports, or in the Live export but not the default one.\nAction: check the Brightpearl record or re-export; the exports may have been taken at different times.',
+  [STATUS.CONFLICT]: 'The SKU is on more than one Brightpearl product, and one of them is archived while another is not.\nAction: check the Brightpearl records and archive or fix the duplicate.',
   [STATUS.DISCONTINUED]: 'Discontinued in Brightpearl and not on the price list.\nExpected; no action needed.',
   [STATUS.ARCHIVED]: 'Archived in Brightpearl and not on the price list.\nExpected; no action needed.',
 };
@@ -101,9 +100,9 @@ function flagHelp(flag) {
     case FLAG.MISSING_CURRENT:
       return 'Brightpearl has no current price (blank or 0), so no % change can be worked out.\nCheck the product in Brightpearl.';
     case FLAG.DUPLICATE:
-      return 'The SKU appears more than once in a file; only the first row is used.\nAn error if the duplicate rows have different prices.';
+      return 'The SKU appears more than once in the price list, or on more than one Brightpearl product; only the first is used.\nAn error if the duplicates have different prices.';
     case FLAG.BRAND:
-      return 'The Brand differs from most products in the export.\nIt may be another brand\'s product, or the brand is set wrongly.';
+      return 'In Brightpearl this SKU belongs to a different brand from the one chosen.\nIt may be another brand\'s product with the same code, or the brand is set wrongly.';
     case FLAG.BELOW_COST:
       return 'The new retail price is below the new landed cost, so it would sell at a loss.';
     default:
@@ -119,7 +118,7 @@ const SEVERITY_NAME = { error: 'Error', warn: 'Warning' };
  */
 function statusRender(_v, type, row) {
   if (type === 'display') {
-    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" tabindex="0" data-tip="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not in any export'}`)}">${esc(row.status)}</span>`;
+    const status = `<span class="tag tag-status tag-${STATUS_STYLE[row.status]}" tabindex="0" data-tip="${esc(`${row.status}\n${STATUS_HELP[row.status]}\n\nBrightpearl: ${row.bpState || 'not found'}`)}">${esc(row.status)}</span>`;
     const flags = row.flags.map((f) => {
       const tip = `${f.flag} (${SEVERITY_NAME[f.severity]})\n${flagHelp(f.flag)}\n\nThis SKU: ${f.detail}`;
       return `<span class="tag tag-flag-${f.severity}" tabindex="0" data-tip="${esc(tip)}">${SHORT[f.flag]}</span>`;
@@ -176,7 +175,8 @@ const GROUPS = [...PRICE_FIELDS.map((f) => ({ key: f, title: FIELD_LABELS[f] }))
 /** Two header rows: group titles (clickable to collapse), then column titles. */
 function buildTable(container, cols) {
   const table = document.createElement('table');
-  table.className = 'table table-sm table-hover table-bordered nowrap w-100';
+  table.className = 'display compact cell-border nowrap';
+  table.style.width = '100%';
   const top = GROUPS.map(
     (g) =>
       `<th colspan="${cols.filter((c) => c.group === g.key).length}" class="group-head dt-center" data-group="${g.key}" title="Click to collapse or expand">
@@ -219,8 +219,10 @@ export function createTable(container, { onDraw } = {}) {
 
   const groupButton = (g) => ({
     text: g.title,
-    className: 'btn-sm active',
     attr: { title: `Show or hide ${g.title}` },
+    init() {
+      this.active(true);
+    },
     action(e, dt, node) {
       if (hidden.has(g.key)) hidden.delete(g.key);
       else hidden.add(g.key);
@@ -244,11 +246,10 @@ export function createTable(container, { onDraw } = {}) {
     layout: {
       topStart: {
         buttons: [
-          { extend: 'colvis', text: 'Columns', className: 'btn-sm', columns: cols.map((_, i) => i).slice(1) },
+          { extend: 'colvis', text: 'Columns', columns: cols.map((_, i) => i).slice(1) },
           ...GROUPS.map(groupButton),
           {
             text: 'Collapse all',
-            className: 'btn-sm',
             action(e, dt) {
               const all = GROUPS.every((g) => collapsed.has(g.key));
               GROUPS.forEach((g) => (all ? collapsed.delete(g.key) : collapsed.add(g.key)));

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { classify } from '../src/classify.js';
 import { comparePrice, isDecimalSlip, flagRow, flagContext, highestSeverity, median, FLAG, DEFAULT_OPTIONS } from '../src/flags.js';
 import { buildRows, applyFlags, defaultOrder, summarise } from '../src/viewmodel.js';
-import { makeFile, pl, bp } from './helpers.js';
+import { makeFile, pl, bp, makeBp } from './helpers.js';
 
 /** Classify a one-SKU (or more) set and return flags for `sku`. */
 function flagsFor(files, sku, opts = DEFAULT_OPTIONS) {
@@ -16,7 +16,7 @@ const sev = (flags, flag) => flags.find((f) => f.flag === flag)?.severity;
 function pair(cur, next, extraP = {}, extraB = {}) {
   const [g, l, li, r] = cur, [g2, l2, li2, r2] = next;
   const P = makeFile('priceList', [pl('A', g2, { land: l2, list: li2, retail: r2, ...extraP })]);
-  const LD = makeFile('brightpearl', [bp('A', g, { land: l, list: li, retail: r, ...extraB })]);
+  const LD = makeBp([bp('A', g, { land: l, list: li, retail: r, ...extraB })]);
   return { P, LD };
 }
 const same = [10, 11, 20, 24];
@@ -91,7 +91,7 @@ describe('flag rules', () => {
 
   it('Missing price on a New SKU too', () => {
     const P = makeFile('priceList', [pl('N', null, { land: 1, list: 2, retail: 3 })]);
-    const LD = makeFile('brightpearl', [bp('X', 1)]);
+    const LD = makeBp([bp('X', 1)]);
     expect(names(flagsFor({ P, LD }, 'N'))).toEqual([FLAG.MISSING_NEW]);
   });
 
@@ -104,18 +104,18 @@ describe('flag rules', () => {
   });
 
   it('Duplicate SKU: Warn, Error when the duplicate rows’ prices differ', () => {
-    const LD = makeFile('brightpearl', [bp('A', 10), bp('B', 1)]);
+    const LD = makeBp([bp('A', 10), bp('B', 1)]);
     const same2 = { P: makeFile('priceList', [pl('A', 10), pl('A', 10)]), LD };
     expect(sev(flagsFor(same2, 'A'), FLAG.DUPLICATE)).toBe('warn');
     const differ = { P: makeFile('priceList', [pl('A', 10), pl('A', 12)]), LD };
     expect(sev(flagsFor(differ, 'A'), FLAG.DUPLICATE)).toBe('error');
-    const inExport = { P: makeFile('priceList', [pl('B', 1)]), LD: makeFile('brightpearl', [bp('B', 1), bp('B', 1)]) };
-    expect(flagsFor(inExport, 'B').find((f) => f.flag === FLAG.DUPLICATE).detail).toMatch(/default export/);
+    const inExport = { P: makeFile('priceList', [pl('B', 1)]), LD: makeBp([bp('B', 1), bp('B', 1)]) };
+    expect(flagsFor(inExport, 'B').find((f) => f.flag === FLAG.DUPLICATE).detail).toMatch(/Brightpearl \(Live\/Discontinued\)/);
   });
 
   it('Brand mismatch: brand differs from the export’s majority is a Warn', () => {
     const P = makeFile('priceList', [pl('A', 1), pl('C', 1)]);
-    const LD = makeFile('brightpearl', [bp('A', 1), bp('B', 1), bp('C', 1, { brand: 'Petzl' })]);
+    const LD = makeBp([bp('A', 1), bp('B', 1), bp('C', 1, { brand: 'Petzl' })]);
     expect(sev(flagsFor({ P, LD }, 'C'), FLAG.BRAND)).toBe('warn');
     expect(names(flagsFor({ P, LD }, 'A'))).not.toContain(FLAG.BRAND);
   });
@@ -136,14 +136,14 @@ describe('flag rules', () => {
 
   it('only compares fields mapped in both files', () => {
     const P = makeFile('priceList', [{ SKU: 'A', 'Price (GBPCOST)': 10 }]);
-    const LD = makeFile('brightpearl', [bp('A', 10, { list: 99 })]);
+    const LD = makeBp([bp('A', 10, { list: 99 })]);
     expect(flagsFor({ P, LD }, 'A')).toEqual([]);
   });
 });
 
 describe('phase 2 acceptance: planted decimal slip and a 12% rise are red', () => {
   const P = makeFile('priceList', [pl('SLIP', 2.2, { land: 2.38, list: 44, retail: 52.8 }), pl('RISE', 58.24, { land: 56.16, list: 104, retail: 124.8 })]);
-  const LD = makeFile('brightpearl', [bp('SLIP', 22, { land: 23.76, list: 44, retail: 52.8 }), bp('RISE', 52, { land: 56.16, list: 104, retail: 124.8 })]);
+  const LD = makeBp([bp('SLIP', 22, { land: 23.76, list: 44, retail: 52.8 }), bp('RISE', 52, { land: 56.16, list: 104, retail: 124.8 })]);
   const files = { P, LD };
   const rows = applyFlags(buildRows(classify(files)), files);
   const row = (s) => rows.find((r) => r.sku === s);
@@ -162,7 +162,7 @@ describe('phase 2 acceptance: planted decimal slip and a 12% rise are red', () =
 describe('view model', () => {
   const o = { land: 11, list: 20, retail: 24 };
   const P = makeFile('priceList', [pl('A', 11, o), pl('B', 8, o), pl('C', 10, o), pl('N', 5, o)]);
-  const LD = makeFile('brightpearl', [bp('A', 10, o), bp('B', 10, o), bp('C', 10, o), bp('Z', 0, o)]);
+  const LD = makeBp([bp('A', 10, o), bp('B', 10, o), bp('C', 10, o), bp('Z', 0, o)]);
   const files = { P, LD };
   const rows = applyFlags(buildRows(classify(files)), files);
 

@@ -67,7 +67,7 @@ export function cleanNumber(value) {
 /**
  * Map fields to headers by exact name.
  * @param {string[]} headers headers as parsed (trimmed, duplicates suffixed " (2)")
- * @param {'priceList'|'brightpearl'} kind
+ * @param {'priceList'} kind
  * @param {Object<string,string|null>} overrides user choices from the mapping dropdowns
  */
 export function mapColumns(headers, kind, overrides = {}) {

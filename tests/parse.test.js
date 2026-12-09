@@ -86,18 +86,9 @@ describe('uniqueHeaders', () => {
   });
 });
 
-// The two sample files named in SPEC.md. Skipped until they are placed in tests/fixtures/.
+// The price list template named in SPEC.md. Skipped until they are placed in tests/fixtures/.
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const read = (name) => parseFile(new Uint8Array(readFileSync(fixture(name))));
-
-describe.skipIf(!existsSync(fixture('PRODUCT_LIST.xls')))('fixture: PRODUCT_LIST.xls (Brightpearl export)', () => {
-  it('parses and maps every Brightpearl column by name', () => {
-    const p = read('PRODUCT_LIST.xls');
-    const { unmapped, missingRequired } = mapColumns(p.headers, 'brightpearl');
-    expect(missingRequired).toEqual([]);
-    expect(unmapped).toEqual([]);
-  });
-});
 
 describe.skipIf(!existsSync(fixture('SKU_-__Prices_2.xls')))('fixture: SKU_-__Prices_2.xls (price list template)', () => {
   it('finds the "Column headers" sheet and maps the price columns', () => {

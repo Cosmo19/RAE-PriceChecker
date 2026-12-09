@@ -1,13 +1,5 @@
 // Column mappings, thresholds and bundle pattern. Edit here, not in the modules.
 
-/** Upload slots, in order. `key` is the set name used by classify.js. */
-export const SLOTS = [
-  { id: 1, key: 'P', label: 'Incoming price list', required: true, kind: 'priceList' },
-  { id: 2, key: 'LD', label: 'Brightpearl default export (Live + Discontinued)', required: true, kind: 'brightpearl' },
-  { id: 3, key: 'L', label: 'Brightpearl Live only', required: false, kind: 'brightpearl' },
-  { id: 4, key: 'A', label: 'Brightpearl Archived', required: false, kind: 'brightpearl' },
-];
-
 /** The four compared price fields, in display order. */
 export const PRICE_FIELDS = ['gbpCost', 'landedCost', 'listPrice', 'retailPrice'];
 
@@ -26,7 +18,7 @@ export const FIELD_LABELS = {
 };
 
 /**
- * Field -> exact header name, per file kind. Matching is by exact header
+ * Field -> exact header name (price list) or API field name (api). Matching is by exact header
  * (after trimming), never by column position.
  * `required` fields block a slot until mapped; the others show a mapping
  * dropdown when missing but do not block.
@@ -40,29 +32,30 @@ export const COLUMN_MAP = {
     retailPrice: 'Price (RETAIL)',
     eurCost: 'Price (EURCOST)', // read but ignored in v1
   },
-  brightpearl: {
-    sku: 'SKU',
-    gbpCost: 'GBP Cost',
-    landedCost: 'Landed GBP Cost',
-    listPrice: 'List Price',
-    retailPrice: 'Retail price',
-    productId: 'Product ID',
-    itemName: 'Item name',
-    brand: 'Brand',
-    productType: 'Product type',
-    onHand: 'On hand',
+  // Product API fields (see API_INCLUDE). itemName is built from productName and variant in api.js.
+  api: {
+    sku: 'sku',
+    gbpCost: 'costPrice',
+    landedCost: 'landedCostPrice',
+    listPrice: 'listPrice',
+    retailPrice: 'retailPrice',
+    productId: 'productId',
+    itemName: 'itemName',
+    brand: 'brandName',
+    productType: 'productTypeName',
+    onHand: 'onHand',
+    bpStatus: 'status',
   },
 };
 
 export const REQUIRED_FIELDS = {
   priceList: ['sku'],
-  brightpearl: ['sku'],
+  api: ['sku'],
 };
 
 /** Fields offered a mapping dropdown when their header is missing. */
 export const MAPPABLE_FIELDS = {
   priceList: ['sku', ...PRICE_FIELDS],
-  brightpearl: ['sku', ...PRICE_FIELDS, 'productId', 'itemName', 'brand', 'productType', 'onHand'],
 };
 
 export const PRICE_KIND_FIELDS = new Set([...PRICE_FIELDS, 'eurCost']);
@@ -77,14 +70,25 @@ export const SKU_HEADER = 'SKU';
  */
 export const BUNDLE_PATTERN = /\sX\d+$/;
 
-/** Filename hints for auto-suggesting a slot. Checked in order. */
-export const FILENAME_HINTS = [
-  { test: (n) => n.includes('live') && n.includes('discontinued'), slot: 2 },
-  { test: (n) => n.includes('archived') || n.includes('archive'), slot: 4 },
-  { test: (n) => n.includes('discontinued'), slot: 2 },
-  { test: (n) => n.includes('live'), slot: 3 },
-  { test: (n) => n.includes('price'), slot: 1 },
-];
-
 /** Flag thresholds (phase 2). Percent. */
 export const THRESHOLDS = { amber: 5, red: 10 };
+
+/** Product API: fetched through the dev/preview server, which adds the credentials (server/product-api.js). */
+export const API_URL = 'api/product';
+
+/** Columns asked for on top of productId, productName and variant. costPrice and landedCostPrice need a staff token. */
+export const API_INCLUDE = ['sku', 'costPrice', 'landedCostPrice', 'listPrice', 'retailPrice', 'status', 'brandName', 'productTypeName', 'onHand'];
+
+/** Price-list SKUs not found under the chosen brand are looked up by SKU, this many per request. */
+export const SKU_LOOKUP_BATCH = 100;
+
+/**
+ * Brightpearl product status -> the sets classify.js works with:
+ * LD = Live + Discontinued, L = Live, A = Archived. Unknown statuses count as LD
+ * (so they show as Discontinued) and are reported.
+ */
+export const STATUS_SETS = {
+  LIVE: ['LD', 'L'],
+  DISCONTINUED: ['LD'],
+  ARCHIVED: ['A'],
+};

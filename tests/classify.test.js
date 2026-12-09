@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { classify, setSummary, STATUS, isBundle } from '../src/classify.js';
-import { makeFile, pl, bp } from './helpers.js';
+import { makeFile, pl, bp, makeBp } from './helpers.js';
 
 const statusOf = (result, sku) => result.rows.find((r) => r.sku === sku)?.status;
 
@@ -14,7 +14,7 @@ function fullSet() {
     pl('ARCH', 8),
     pl('CONF', 9),
   ]);
-  const LD = makeFile('brightpearl', [
+  const LD = makeBp([
     bp('UPD', 10),
     bp('SAME', 10, { list: 20 }),
     bp('DISC', 7),
@@ -23,7 +23,7 @@ function fullSet() {
     bp('OLD', 3),
     bp('CONF', 9),
   ]);
-  const L = makeFile('brightpearl', [
+  const L = makeBp([
     bp('UPD', 10),
     bp('SAME', 10, { list: 20 }),
     bp('4240 X10', 30),
@@ -31,7 +31,7 @@ function fullSet() {
     bp('CONF', 9),
     bp('LONLY', 2),
   ]);
-  const A = makeFile('brightpearl', [bp('ARCH', 8), bp('GONE', 1), bp('CONF', 9)]);
+  const A = makeBp([bp('ARCH', 8), bp('GONE', 1), bp('CONF', 9)]);
   return { P, LD, L, A };
 }
 
@@ -77,7 +77,7 @@ describe('classify: every status', () => {
 describe('classify: price comparison', () => {
   it('compares only fields mapped in both files', () => {
     const P = makeFile('priceList', [{ SKU: 'A', 'Price (GBPCOST)': 10 }]);
-    const LD = makeFile('brightpearl', [bp('A', 10, { list: 99 })]);
+    const LD = makeBp([bp('A', 10, { list: 99 })]);
     const r = classify({ P, LD });
     expect(statusOf(r, 'A')).toBe(STATUS.UNCHANGED);
     expect(r.rows[0].comparedFields).toEqual(['gbpCost']);
@@ -85,32 +85,32 @@ describe('classify: price comparison', () => {
 
   it('treats any differing mapped price as Updated', () => {
     const P = makeFile('priceList', [pl('A', 10, { retail: 25 })]);
-    const LD = makeFile('brightpearl', [bp('A', 10, { retail: 24.99 })]);
+    const LD = makeBp([bp('A', 10, { retail: 24.99 })]);
     expect(statusOf(classify({ P, LD }), 'A')).toBe(STATUS.UPDATED);
   });
 
   it('a blank price-list price is not a change (it is a Missing price flag later)', () => {
     const P = makeFile('priceList', [pl('A', '--')]);
-    const LD = makeFile('brightpearl', [bp('A', 10)]);
+    const LD = makeBp([bp('A', 10)]);
     expect(statusOf(classify({ P, LD }), 'A')).toBe(STATUS.UNCHANGED);
   });
 
   it('a new price where Brightpearl has none is a change', () => {
     const P = makeFile('priceList', [pl('A', 10)]);
-    const LD = makeFile('brightpearl', [bp('A', null)]);
+    const LD = makeBp([bp('A', null)]);
     expect(statusOf(classify({ P, LD }), 'A')).toBe(STATUS.UPDATED);
   });
 
   it('compares rounded values (12.345 equals 12.35)', () => {
     const P = makeFile('priceList', [pl('A', '12.345')]);
-    const LD = makeFile('brightpearl', [bp('A', 12.35)]);
+    const LD = makeBp([bp('A', 12.35)]);
     expect(statusOf(classify({ P, LD }), 'A')).toBe(STATUS.UNCHANGED);
   });
 });
 
 describe('classify: missing slot 3', () => {
   const P = makeFile('priceList', [pl('A', 10), pl('B', 5)]);
-  const LD = makeFile('brightpearl', [bp('A', 9), bp('B', 5), bp('C', 1), bp('C X2', 2)]);
+  const LD = makeBp([bp('A', 9), bp('B', 5), bp('C', 1), bp('C X2', 2)]);
   const r = classify({ P, LD });
 
   it('treats LD as Live/Discontinued and skips the split', () => {
@@ -155,13 +155,13 @@ describe('setSummary', () => {
   });
 
   it('warns when Brand differs within an export', () => {
-    const LD = makeFile('brightpearl', [bp('A', 1), bp('B', 1, { brand: 'Petzl' })]);
+    const LD = makeBp([bp('A', 1), bp('B', 1, { brand: 'Petzl' })]);
     const { warnings } = setSummary({ LD });
     expect(warnings.some((w) => /Brand varies within the Live \+ Discontinued export/.test(w.text))).toBe(true);
   });
 
   it('notes the skipped split when slot 3 is empty', () => {
-    const LD = makeFile('brightpearl', [bp('A', 1)]);
+    const LD = makeBp([bp('A', 1)]);
     const { counts, warnings } = setSummary({ LD });
     expect(counts.liveOrDiscontinued).toBe(1);
     expect(warnings[0].level).toBe('info');

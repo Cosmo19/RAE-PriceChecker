@@ -1,40 +1,48 @@
 # Price List Comparison Tool
 
-Compares an incoming supplier price list against Brightpearl exports for one brand, classifies every SKU and (from phase 2) flags likely pricing errors. Runs in the browser; files never leave the machine. See [SPEC.md](SPEC.md).
+Compares an incoming supplier price list against Brightpearl's current products for one brand, classifies every SKU and flags likely pricing errors. The price list is read in the browser; Brightpearl data comes from the RAE product API. See [SPEC.md](SPEC.md) (written for the earlier export-upload version).
 
 ## Run it
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests
-npm run build      # static build in dist/
-npm run preview    # serve dist/ locally
+cp .env.example .env   # then fill in RAE_ACC_REF and RAE_API_TOKEN
+npm run dev            # http://localhost:5173
+npm test               # unit tests
+npm run build          # build into dist/
+npm run preview        # serve dist/ with the API proxy
 ```
 
-`dist/` must be served over http (`npm run preview`, or any static server); browsers block ES modules opened straight from `file://`.
+## Product API
 
-Sample files that hit every status: `node tests/make-samples.js` writes them to `tests/fixtures/samples/`.
+The browser calls `/api/product` on the same server. A small Vite plugin (`server/product-api.js`) forwards that to `https://rae.tools/api/product-resource/product` and adds the `acc-ref` and `token` headers from `.env`, so the credentials never reach the browser or the built files. It runs under `npm run dev` and `npm run preview`; opening `dist/` with any other static server will not reach the API. When the tool moves into the internal tool base, that app's backend should serve the same `/api/product` route.
+
+- `.env` is ignored by git; `.env.example` shows the variables. `RAE_API_URL` overrides the endpoint.
+- **Fields requested** (`include=`): `sku, costPrice, landedCostPrice, listPrice, retailPrice, status, brandName, productTypeName, onHand`, plus the defaults `productId, productName, variant`. `costPrice` and `landedCostPrice` are staff-only, so the token must have staff access.
+- **Brand.** The price list has no brand, so it is chosen from `src/brands.json` (pre-selected when the filename names one) and sent as `brandName=`.
+- **SKUs not found under the brand** are looked up by SKU (`sku=A,B,…`, 100 per request). Any found are compared as normal and flagged "Brand", so a product filed under another brand is not reported as New. SKUs containing `,` or `%` are skipped, since the API reads those as OR and wildcard.
+- **Statuses** map to the sets the classifier uses: `LIVE` → Live, `DISCONTINUED` → Discontinued, `ARCHIVED` → Archived (`STATUS_SETS` in `src/config.js`). Any other status is treated as Discontinued and reported above the results.
+- **Product name** is `productName`, with the option values from `variant` in brackets.
+
+A sample price list: `node tests/make-samples.js` writes one to `tests/fixtures/samples/`.
 
 ## Status
 
 | Phase | State |
 |---|---|
-| 1. Core: upload, parsing, cleaning, classification, sortable table | Built; checked against real Beal files (kept out of git) |
+| 1. Core: upload, parsing, cleaning, classification, sortable table | Built; checked against real Beal files (kept out of git). Brightpearl now comes from the product API |
 | 2. Flags: price comparison, flag rules, sliders, header filters, summary cards | Built; every flag rule tested, planted decimal slip and 12% rise flagged red |
 | 3. Charts | Not started |
 | 4. Review and export | Not started |
 
 ## Decisions made where SPEC.md is silent
 
-- **Required columns.** Only `SKU` blocks a slot. Missing price or context columns get a mapping dropdown but do not block; prices are compared only on fields mapped in both files.
+- **Required columns.** Only `SKU` is required in the price list. Missing price columns get a mapping dropdown but do not block; prices are compared only on fields the price list has.
 - **"Any mapped price differs".** A blank price-list value is not a change (it becomes a `Missing price` flag in phase 2). A price-list value where Brightpearl has none is a change.
-- **Status precedence.** Conflict wins over every other status, so a SKU on the price list that is also in both Archived and the default export shows as Conflict.
+- **Status precedence.** Conflict wins over every other status. With the API it means one SKU is on two Brightpearl products, one archived and one not.
 - **Discontinued / Archived SKUs not on the price list** get their own statuses (`Discontinued – not on price list`, `Archived – not on price list`), hidden behind a toggle.
-- **No slot 3.** Every SKU in the default export is treated as Live, so `Missing from price list` will include discontinued SKUs; the upload screen says so.
 - **Bundle pattern** is `/\sX\d+$/` (a space, then `X` and digits at the end, e.g. `4240 X10`), in `src/config.js`. Still an open item in the spec.
 - **Header row.** The first row with a cell exactly `SKU` (case-insensitive) is the header; repeated headers get ` (2)`, ` (3)` so `Length` / `Volume` stay addressable by name.
-- **Filename hints.** `live` + `discontinued` → slot 2, `archive(d)` → 4, `discontinued` → 2, `live` → 3, `price` → 1.
 
 ## Phase 2 decisions
 
@@ -51,6 +59,10 @@ Sample files that hit every status: `node tests/make-samples.js` writes them to 
 - **Unchanged rows** stay collapsed unless they carry a flag (e.g. a blank price), so an error is never hidden by the toggle.
 - **Summary cards** count rows by highest severity (Rows with errors / warnings), not individual flags; both are clickable filters.
 
+## Styling
+
+Tailwind CSS 4 (via `@tailwindcss/vite`), with DataTables' own framework-free styling (`datatables.net-dt`) adjusted in `src/style.css`. There is no page header: the tool is meant to sit inside the internal tool base, which has its own.
+
 ## Privacy
 
-Real exports and filled price lists go in `tests/fixtures/real/`, which git ignores.
+Real exports and filled price lists go in `tests/fixtures/real/`, which git ignores. API credentials go in `.env`, which git also ignores.

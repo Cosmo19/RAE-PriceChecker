@@ -1,20 +1,23 @@
 // App state and screen switching: Upload -> Results, and Back.
 
-import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 
-import { initUpload, getFiles, isReady } from './upload.js';
+import { initUpload, getPriceList, getBrand, isReady } from './upload.js';
+import { fetchBrandProducts, fetchBySkus, unmatchedSkus, uniqueProducts, productsToSets, countStatuses, ApiError } from './api.js';
 import { initTooltips } from './tooltip.js';
-import { classify, STATUS_ORDER, HIDDEN_BY_DEFAULT, STATUS } from './classify.js';
+import { classify, setSummary, STATUS_ORDER, HIDDEN_BY_DEFAULT, STATUS } from './classify.js';
 import { DEFAULT_OPTIONS } from './flags.js';
 import { buildRows, applyFlags, defaultOrder, summarise } from './viewmodel.js';
 import { createTable, setRows, setThresholds, STATUS_STYLE } from './table.js';
 
 const $ = (id) => document.getElementById(id);
 const nf = (n) => n.toLocaleString('en-GB');
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const app = {
-  files: null,
+  files: null, // { P, LD, L, A, brand }
+  meta: null, // what the product API returned, for the results header
   result: null,
   rows: [], // view rows, in default order (largest cost change first)
   table: null, // DataTables API
@@ -29,28 +32,130 @@ initUpload({ onStateChange: () => {} });
 initTooltips();
 initControls();
 
-$('analyse').addEventListener('click', () => {
+$('analyse').addEventListener('click', analyse);
+
+/** Fetch the brand's products (and any price-list SKUs found under another brand), then compare. */
+async function analyse() {
   if (!isReady()) return;
-  app.files = getFiles();
+  const P = getPriceList();
+  const brand = getBrand();
+  const ctrl = new AbortController();
+  $('fetch-error').innerHTML = '';
+  showLoading(`Fetching ${brand} products from Brightpearl…`, ctrl);
+  try {
+    const products = await fetchBrandProducts(brand, { signal: ctrl.signal });
+    const missing = unmatchedSkus(P, products);
+    let lookup = { products: [], skipped: 0 };
+    if (missing.length) {
+      setLoading(`Looking up ${nf(missing.length)} price-list SKUs not found under ${brand}…`);
+      lookup = await fetchBySkus(missing, {
+        signal: ctrl.signal,
+        onProgress: (done, total) => total > 100 && setLoadingSub(`${nf(done)} of ${nf(total)}`),
+      });
+    }
+    const sets = productsToSets(uniqueProducts([...products, ...lookup.products]));
+    app.files = { P, LD: sets.LD, L: sets.L, A: sets.A, brand };
+    app.meta = {
+      brand,
+      brandProducts: products.length,
+      otherBrandSkus: new Set(lookup.products.map((p) => String(p.sku).toUpperCase())).size,
+      statusCounts: countStatuses(products),
+      unknownStatuses: sets.unknownStatuses,
+      skipped: lookup.skipped,
+    };
+  } catch (err) {
+    hideLoading();
+    if (err.name === 'AbortError') return;
+    console.error(err);
+    $('fetch-error').innerHTML = `<div class="alert alert-error">${esc(err instanceof ApiError ? err.message : `Something went wrong: ${err.message}`)}</div>`;
+    return;
+  }
+  hideLoading();
+  showResults();
+}
+
+function showResults() {
   app.result = classify(app.files);
   app.rows = defaultOrder(applyFlags(buildRows(app.result), app.files, app.opts));
   app.statusFilter = null;
   app.severityFilter = null;
   showScreen('results');
+  renderMeta();
   renderCards();
-  $('results-meta').textContent = app.result.split ? '' : 'No Live-only export: Live and Discontinued are not split.';
   // Built on first use, once the container is visible so it can size itself.
   app.table ??= createTable($('results-table'));
   clearTableFilters();
   setRows(app.table, app.rows);
   applyFilters();
-});
+}
+
+// ---------- loading overlay ----------
+
+let loadingTimer = null;
+
+function showLoading(text, ctrl) {
+  const started = Date.now();
+  setLoading(text);
+  $('loading').classList.replace('hidden', 'flex');
+  $('loading-cancel').onclick = () => ctrl.abort();
+  clearInterval(loadingTimer);
+  loadingTimer = setInterval(() => {
+    const s = Math.round((Date.now() - started) / 1000);
+    if (s >= 3) setLoadingSub(`${s}s`);
+  }, 1000);
+}
+
+function setLoading(text) {
+  $('loading-text').textContent = text;
+  setLoadingSub('');
+}
+
+function setLoadingSub(text) {
+  $('loading-sub').textContent = text;
+}
+
+function hideLoading() {
+  clearInterval(loadingTimer);
+  $('loading').classList.replace('flex', 'hidden');
+}
+
+// ---------- results header ----------
+
+function renderMeta() {
+  const m = app.meta;
+  const order = ['LIVE', 'DISCONTINUED', 'ARCHIVED', ...m.unknownStatuses];
+  const byStatus = order
+    .filter((k) => m.statusCounts[k])
+    .map((k) => `${k.charAt(0)}${k.slice(1).toLowerCase()} ${nf(m.statusCounts[k])}`)
+    .join(', ');
+  $('results-meta').textContent = `${m.brand}: ${nf(m.brandProducts)} Brightpearl products${byStatus ? ` (${byStatus})` : ''}`;
+
+  const warnings = [];
+  if (!m.brandProducts) {
+    warnings.push(['warn', `Brightpearl returned no products for the brand "${m.brand}". Check the brand is right: every price-list SKU not found elsewhere shows as New.`]);
+  }
+  if (m.otherBrandSkus) {
+    warnings.push(['info', `${nf(m.otherBrandSkus)} price-list SKU(s) were found in Brightpearl under another brand. They are compared as normal and flagged "Brand".`]);
+  }
+  if (m.unknownStatuses.length) {
+    warnings.push(['warn', `Unrecognised Brightpearl status: ${m.unknownStatuses.join(', ')}. Those products are treated as Discontinued.`]);
+  }
+  if (m.skipped) {
+    warnings.push(['warn', `${nf(m.skipped)} price-list SKU(s) contain "," or "%" and could not be looked up under other brands.`]);
+  }
+  for (const w of setSummary(app.files).warnings.filter((w) => w.level === 'warn' && !/Brand varies/.test(w.text))) {
+    warnings.push(['warn', w.text]);
+  }
+  $('results-warnings').innerHTML = warnings
+    .map(([level, text]) => `<div class="alert ${level === 'warn' ? 'alert-warn' : 'alert-info'}">${esc(text)}</div>`)
+    .join('');
+}
 
 $('back').addEventListener('click', () => showScreen('upload'));
 
 function showScreen(name) {
-  $('screen-upload').classList.toggle('d-none', name !== 'upload');
-  $('screen-results').classList.toggle('d-none', name !== 'results');
+  $('screen-upload').classList.toggle('hidden', name !== 'upload');
+  $('screen-results').classList.toggle('hidden', name !== 'results');
 }
 
 // ---------- controls ----------
@@ -153,8 +258,8 @@ function applyFilters() {
 
 
 const card = ({ label, value, style, attrs = '', active = false, muted = false, isStatic = false }) =>
-  `<div class="card sum-card border-${style} ${active ? 'active' : ''} ${muted ? 'muted' : ''} ${isStatic ? 'static' : ''}" ${attrs}>
-     <div class="card-body py-1 px-2"><div class="lbl">${label}</div><div class="count">${value}</div></div>
+  `<div class="sum-card accent-${style} ${active ? 'active' : ''} ${muted ? 'muted' : ''} ${isStatic ? 'static' : ''}" ${attrs}>
+     <div class="lbl">${label}</div><div class="count">${value}</div>
    </div>`;
 
 function renderCards() {

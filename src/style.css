@@ -1,68 +1,118 @@
-/* Body font; the navbar keeps the plain sans-serif it had before */
-:root {
-  --bs-body-font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+@import "tailwindcss";
+
+/* RAE Green, used for primary actions */
+@theme {
+  --color-rae: rgb(31 163 31);
+  --color-rae-dark: rgb(24 128 24);
 }
-body { font-family: var(--bs-body-font-family); }
-.navbar { font-family: sans-serif; }
-.border-dashed { border-style: dashed !important; }
-.drop-all.dragover, .slot-card.dragover { background: var(--bs-primary-bg-subtle); border-color: var(--bs-primary) !important; }
-.slot-card .drop-zone { cursor: pointer; }
-.slot-card .card-body { font-size: 0.9rem; }
-.mapping-row select { max-width: 16rem; }
+
+/* ---------- small components ---------- */
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply border-rae bg-rae text-white hover:enabled:bg-rae-dark; }
+  .btn-lg { @apply px-5 py-2 text-base; }
+  .btn-outline { @apply border-slate-300 bg-white text-slate-700 hover:enabled:bg-slate-100; }
+  .btn-danger { @apply border-red-300 bg-white text-red-700 hover:enabled:bg-red-50; }
+  .field { @apply rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-rae focus:ring-2 focus:ring-rae/30 focus:outline-none; }
+  .panel { @apply rounded-lg border border-slate-200 bg-white shadow-sm; }
+  .alert { @apply rounded-md border px-3 py-2 text-sm; }
+  .alert-error { @apply border-red-200 bg-red-50 text-red-800; }
+  .alert-warn { @apply border-amber-200 bg-amber-50 text-amber-900; }
+  .alert-info { @apply border-sky-200 bg-sky-50 text-sky-900; }
+  .spinner { @apply inline-block size-8 animate-spin rounded-full border-4 border-slate-200 border-t-rae; }
+
+  /* On/off switch: <label class="switch"><input type="checkbox"><span></span> Text</label> */
+  .switch { @apply inline-flex cursor-pointer items-center gap-2 text-sm select-none; }
+  .switch input { @apply sr-only; }
+  .switch span { @apply relative h-5 w-9 rounded-full bg-slate-300 transition-colors; }
+  .switch span::after { @apply absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform content-['']; }
+  .switch input:checked + span { @apply bg-rae; }
+  .switch input:checked + span::after { @apply translate-x-4; }
+  .switch input:focus-visible + span { @apply ring-2 ring-rae/40; }
+}
+
+/* Threshold sliders */
+input[type='range'] { @apply h-1.5 cursor-pointer appearance-none rounded-full bg-slate-200; }
+input[type='range']::-webkit-slider-thumb { @apply size-4 appearance-none rounded-full border-2 border-white bg-rae shadow; }
+input[type='range']::-moz-range-thumb { @apply size-4 rounded-full border-2 border-white bg-rae shadow; }
+input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
+
+/* Upload drop zone */
+.drop-zone.dragover { @apply border-rae bg-green-50; }
+
+/* ---------- status colours: tag-* for labels, accent-* for summary cards ---------- */
+.tag-warning { --tag-bg: var(--color-amber-100); --tag-border: var(--color-amber-300); --tag-fg: var(--color-amber-900); }
+.tag-secondary { --tag-bg: var(--color-slate-100); --tag-border: var(--color-slate-300); --tag-fg: var(--color-slate-700); }
+.tag-success { --tag-bg: var(--color-green-100); --tag-border: var(--color-green-300); --tag-fg: var(--color-green-900); }
+.tag-info { --tag-bg: var(--color-sky-100); --tag-border: var(--color-sky-300); --tag-fg: var(--color-sky-900); }
+.tag-primary { --tag-bg: var(--color-indigo-100); --tag-border: var(--color-indigo-300); --tag-fg: var(--color-indigo-900); }
+.tag-danger { --tag-bg: var(--color-red-100); --tag-border: var(--color-red-300); --tag-fg: var(--color-red-900); }
+
+.accent-warning { --accent: var(--color-amber-400); }
+.accent-secondary { --accent: var(--color-slate-400); }
+.accent-success { --accent: var(--color-green-500); }
+.accent-info { --accent: var(--color-sky-500); }
+.accent-primary { --accent: var(--color-indigo-500); }
+.accent-danger { --accent: var(--color-red-500); }
 
 /* Summary cards */
-.sum-card { min-width: 7.5rem; cursor: pointer; user-select: none; border-left-width: 4px !important; }
+.sum-card { @apply min-w-30 cursor-pointer rounded-md border border-slate-200 bg-white px-2.5 py-1 shadow-sm select-none;
+            border-left: 4px solid var(--accent, var(--color-slate-300)); }
 .sum-card.static { cursor: default; }
-.sum-card.active { outline: 2px solid var(--bs-primary); }
+.sum-card.active { outline: 2px solid var(--color-rae); }
 .sum-card.muted { opacity: 0.5; }
-.sum-card .count { font-size: 1.35rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.sum-card .lbl { font-size: 0.78rem; color: var(--bs-secondary-color); }
-.threshold { width: 13rem; }
+.sum-card .count { @apply text-xl leading-tight font-semibold tabular-nums; }
+.sum-card .lbl { @apply text-xs text-slate-500; }
 
-/* Table */
+/* ---------- results table ---------- */
 #results-table { font-size: 0.85rem; }
 #results-table td { font-variant-numeric: tabular-nums; vertical-align: middle; }
-#results-table th.group-head { cursor: pointer; user-select: none; background: var(--bs-tertiary-bg); border-left: 1px solid var(--bs-border-color); }
-#results-table th.group-head:hover { background: var(--bs-secondary-bg); }
-#results-table .caret { display: inline-block; width: 0.9em; color: var(--bs-secondary-color); }
+#results-table th.group-head { cursor: pointer; user-select: none; background: var(--color-slate-100); border-left: 1px solid var(--color-slate-300); }
+#results-table th.group-head:hover { background: var(--color-slate-200); }
+#results-table .caret { display: inline-block; width: 0.9em; color: var(--color-slate-500); }
 #results-table td.col-sku { font-weight: 600; padding-left: 0.6rem; }
+/* SKU and Status take only the room their content needs; spare width goes to the price columns */
+#results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
 /* Product name has a fixed width so spare space goes to the price columns, not here */
 /* (browsers ignore max-width on table cells, so the fixed width sits on the text inside) */
 #results-table .col-name { width: 1%; }
 #results-table td.col-name .name-cell { display: block; width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#results-table table.table-bordered > :not(caption) > * > * { border-color: var(--bs-border-color); }
 /* Severity bar on the frozen SKU cell so it stays visible while scrolling sideways */
-#results-table tr.sev-error > td:first-child { box-shadow: inset 5px 0 0 var(--bs-danger); }
-#results-table tr.sev-warn > td:first-child { box-shadow: inset 5px 0 0 var(--bs-warning); }
-.pct-up { color: var(--bs-danger-text-emphasis); }
-.pct-down { color: var(--bs-primary-text-emphasis); }
-#results-table td.cell-amber { background: var(--bs-warning-bg-subtle); font-weight: 600; }
-#results-table td.cell-red { background: var(--bs-danger-bg-subtle); font-weight: 700; }
+#results-table tr.sev-error > td:first-child { box-shadow: inset 5px 0 0 var(--color-red-600); }
+#results-table tr.sev-warn > td:first-child { box-shadow: inset 5px 0 0 var(--color-amber-400); }
+.pct-up { color: var(--color-red-800); }
+.pct-down { color: var(--color-blue-800); }
+#results-table td.cell-amber { background: var(--color-amber-100); font-weight: 600; }
+#results-table td.cell-red { background: var(--color-red-100); font-weight: 700; }
+
+/* DataTables' default styling, tuned to sit with Tailwind */
+#results-table div.dt-container .dt-search input, #results-table div.dt-container .dt-length select { @apply rounded-md border border-slate-300 bg-white px-2 py-1 text-sm; }
+#results-table div.dt-container .dt-buttons { @apply mb-1; }
+#results-table div.dt-container .dt-button { @apply m-0 mr-1 rounded-md border border-slate-300 bg-white bg-none px-2.5 py-1 text-sm text-slate-700 shadow-none; }
+#results-table div.dt-container .dt-button:hover:not(.disabled) { @apply border-slate-400 bg-slate-100 bg-none; }
+#results-table div.dt-container .dt-button.dt-button-active,
+#results-table div.dt-container .dt-button.dt-button-active:hover:not(.disabled) { @apply border-rae bg-green-50 bg-none text-green-900 shadow-none; }
+#results-table div.dt-container .dt-paging .dt-paging-button.current,
+#results-table div.dt-container .dt-paging .dt-paging-button.current:hover { @apply rounded-md border-rae bg-green-50 bg-none text-green-900!; }
+
 /* Status column labels: status first, then one per flag */
-.tag { display: inline-block; padding: 0.15rem 0.45rem; margin-right: 0.25rem; border-radius: 0.3rem; border: 1px solid transparent;
+.tag { display: inline-block; padding: 0.15rem 0.45rem; margin-right: 0.25rem; border-radius: 0.3rem;
+       border: 1px solid var(--tag-border, transparent); background: var(--tag-bg); color: var(--tag-fg);
        font-size: 0.78rem; font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .tag-status { font-weight: 600; }
-.tag-warning { background: var(--bs-warning-bg-subtle); border-color: var(--bs-warning-border-subtle); color: var(--bs-warning-text-emphasis); }
-.tag-secondary { background: var(--bs-secondary-bg-subtle); border-color: var(--bs-secondary-border-subtle); color: var(--bs-secondary-text-emphasis); }
-.tag-success { background: var(--bs-success-bg-subtle); border-color: var(--bs-success-border-subtle); color: var(--bs-success-text-emphasis); }
-.tag-info { background: var(--bs-info-bg-subtle); border-color: var(--bs-info-border-subtle); color: var(--bs-info-text-emphasis); }
-.tag-primary { background: var(--bs-primary-bg-subtle); border-color: var(--bs-primary-border-subtle); color: var(--bs-primary-text-emphasis); }
-.tag-danger { background: var(--bs-danger-bg-subtle); border-color: var(--bs-danger-border-subtle); color: var(--bs-danger-text-emphasis); }
-.tag-flag-error { background: var(--bs-danger); color: #fff; }
-.tag-flag-warn { background: var(--bs-warning); color: #000; }
-
-/* Navbar: RAE Green */
-:root { --rae-green: rgb(31, 163, 31); }
-.navbar-rae { background-color: var(--rae-green); }
-.navbar-rae .navbar-brand, .navbar-rae .navbar-text { color: #fff; }
-/* SKU and Status take only the room their content needs; spare width goes to the price columns */
-#results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
+.tag-flag-error { --tag-bg: var(--color-red-600); --tag-fg: #fff; }
+.tag-flag-warn { --tag-bg: var(--color-amber-400); --tag-fg: #000; }
 .tag[data-tip] { cursor: help; }
-.tag[data-tip]:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+.tag[data-tip]:focus-visible { outline: 2px solid var(--color-rae); outline-offset: 1px; }
+
 /* Tooltip (src/tooltip.js) */
 .app-tip { position: fixed; z-index: 2000; max-width: 24rem; padding: 0.5rem 0.65rem; border-radius: 0.4rem;
-           background: #212529; color: #fff; font-size: 0.8rem; line-height: 1.4; white-space: pre-line;
+           background: var(--color-slate-900); color: #fff; font-size: 0.8rem; line-height: 1.4; white-space: pre-line;
            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); pointer-events: none; }
+
 /* Horizontal scrollbar above the table (table.js addTopScrollbar) */
 #results-table .top-scroll { overflow-x: auto; overflow-y: hidden; margin-bottom: 2px; }
 #results-table .top-scroll > div { height: 1px; }

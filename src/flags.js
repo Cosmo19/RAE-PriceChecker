@@ -102,8 +102,8 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
   }
 
   const majority = row.bpSet ? ctx.majorityBrand[row.bpSet] : null;
-  if (majority && row.brand && row.brand !== majority) {
-    add(FLAG.BRAND, SEVERITY.WARN, `Brand "${row.brand}", export is mostly "${majority}"`);
+  if (majority && row.brand && row.brand.toLowerCase() !== majority.toLowerCase()) {
+    add(FLAG.BRAND, SEVERITY.WARN, `Brand in Brightpearl is "${row.brand}", not "${majority}"`);
   }
 
   if (opts.sellsBelowCost && row.inP) {
@@ -115,7 +115,7 @@ export function flagRow(row, ctx, opts = DEFAULT_OPTIONS) {
   return out;
 }
 
-const SET_NAMES = { P: 'price list', LD: 'default export', L: 'Live export', A: 'Archived export' };
+const SET_NAMES = { P: 'price list', LD: 'Brightpearl (Live/Discontinued)', L: 'Brightpearl (Live)', A: 'Brightpearl (Archived)' };
 
 /** Highest severity of a row's flags: 'error', 'warn' or null. */
 export function highestSeverity(flags) {
@@ -124,10 +124,13 @@ export function highestSeverity(flags) {
   return best;
 }
 
-/** Context shared by every row: which price-list fields exist, each export's majority brand. */
+/**
+ * Context shared by every row: which price-list fields exist, and the brand each
+ * Brightpearl set should be (the brand chosen for the run, else the set's most common brand).
+ */
 export function flagContext(files) {
   const majorityBrand = {};
-  for (const key of ['LD', 'L', 'A']) majorityBrand[key] = files[key]?.brands?.[0]?.brand ?? null;
+  for (const key of ['LD', 'L', 'A']) majorityBrand[key] = files.brand ?? files[key]?.brands?.[0]?.brand ?? null;
   return { priceListFields: files.P ? files.P.mappedPriceFields : [], majorityBrand };
 }
 

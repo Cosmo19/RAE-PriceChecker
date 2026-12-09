@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cleanSku, cleanPrice, cleanNumber, mapColumns } from '../src/normalise.js';
-import { makeFile, pl, bp } from './helpers.js';
+import { makeFile, pl, bp, makeBp } from './helpers.js';
 
 describe('cleanSku', () => {
   it.each([
@@ -72,24 +72,24 @@ describe('mapColumns', () => {
   });
 
   it('does not match near-miss headers', () => {
-    const { mapping } = mapColumns(['sku', 'GBP cost'], 'brightpearl');
+    const { mapping } = mapColumns(['sku', 'Price (gbpcost)'], 'priceList');
     expect(mapping.sku).toBe(null);
     expect(mapping.gbpCost).toBe(null);
   });
 
   it('reports a missing SKU header as required', () => {
-    expect(mapColumns(['Code'], 'brightpearl').missingRequired).toEqual(['sku']);
+    expect(mapColumns(['Code'], 'priceList').missingRequired).toEqual(['sku']);
   });
 
   it('applies manual overrides', () => {
-    const { mapping, missingRequired } = mapColumns(['Code', 'GBP Cost'], 'brightpearl', { sku: 'Code' });
+    const { mapping, missingRequired } = mapColumns(['Code', 'Price (GBPCOST)'], 'priceList', { sku: 'Code' });
     expect(mapping.sku).toBe('Code');
     expect(missingRequired).toEqual([]);
   });
 
   it('picks the named column when headers repeat (parse suffixes repeats)', () => {
-    const { mapping } = mapColumns(['SKU', 'Length', 'Length (2)', 'GBP Cost'], 'brightpearl');
-    expect(mapping.gbpCost).toBe('GBP Cost');
+    const { mapping } = mapColumns(['SKU', 'Length', 'Length (2)', 'Price (GBPCOST)'], 'priceList');
+    expect(mapping.gbpCost).toBe('Price (GBPCOST)');
   });
 });
 
@@ -124,8 +124,8 @@ describe('normaliseRows', () => {
     expect(r.retailPrice).toBe(null);
   });
 
-  it('counts brands in an export', () => {
-    const f = makeFile('brightpearl', [bp('A', 1), bp('B', 1), bp('C', 1, { brand: 'Petzl' })]);
+  it('counts brands in a Brightpearl set', () => {
+    const f = makeBp([bp('A', 1), bp('B', 1), bp('C', 1, { brand: 'Petzl' })]);
     expect(f.brands).toEqual([
       { brand: 'Black Diamond', count: 2 },
       { brand: 'Petzl', count: 1 },
