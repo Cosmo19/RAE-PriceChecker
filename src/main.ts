@@ -18,6 +18,10 @@ import { ThresholdControls } from './components/ThresholdControls';
 import { ResultsTable } from './components/ResultsTable';
 
 // After the components, so it loads after DataTables' CSS and wins where specificity ties.
+import '@fontsource/roboto/400.css';
+import '@fontsource/roboto/500.css';
+import '@fontsource/roboto/600.css';
+import '@fontsource/roboto/700.css';
 import './style.css';
 
 interface AppState {

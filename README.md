@@ -72,7 +72,7 @@ A sample price list: `node tests/make-samples.ts` writes one to `tests/fixtures/
 
 ## Styling
 
-Tailwind CSS 4 (via `@tailwindcss/vite`), with DataTables' own framework-free styling (`datatables.net-dt`) adjusted in `src/style.css`. Every text box and dropdown, DataTables' own included, uses the same `form-control` / `form-select` utilities defined there. There is no page header: the tool is meant to sit inside the internal tool base, which has its own.
+Tailwind CSS 4 (via `@tailwindcss/vite`), with DataTables' own framework-free styling (`datatables.net-dt`) adjusted in `src/style.css`. Every text box and dropdown, DataTables' own included, uses the same `form-control` / `form-select` utilities defined there. There is no page header: the tool is meant to sit inside the internal tool base, which has its own. The font is Roboto, bundled from `@fontsource/roboto` (weights 400–700) so it needs no outside request.
 
 ## Privacy
 

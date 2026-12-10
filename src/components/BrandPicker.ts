@@ -54,7 +54,7 @@ export class BrandPicker {
         </button>
         <div id="brand-menu" class="absolute right-0 left-0 z-20 mt-1 hidden rounded-md border border-slate-300 bg-white p-2 text-sm shadow-lg">
           <input type="search" class="field mb-2 w-full" placeholder="Search brands" aria-label="Search brands" />
-          <ul class="max-h-64 overflow-y-auto" role="group" aria-label="Brands">
+          <ul class="relative max-h-64 overflow-y-auto" role="group" aria-label="Brands">
             ${BRANDS.map(
               (b, i) => `
               <li data-brand="${esc(b.toLowerCase())}">

@@ -8,22 +8,15 @@
   <body class="bg-slate-50 text-slate-900">
     <!-- Mount points only: each component (src/components/) renders its own markup. -->
     <main class="px-4 py-5 sm:px-6">
-      <section id="screen-upload">
-        <!-- One card, centred in the window -->
-        <div class="flex min-h-[calc(100dvh-2.5rem)] items-center justify-center">
-          <div class="w-full max-w-2xl">
-            <div class="mb-5 text-center">
-              <h1 class="text-xl font-semibold">Price list comparison</h1>
-              <p class="text-sm text-slate-500">Upload a supplier price list and choose its brands. Current prices come from Brightpearl.</p>
-            </div>
-            <div class="panel">
-              <div id="pricelist-upload"></div>
-              <div id="brand-picker" class="border-t border-slate-200 p-4"></div>
-              <div id="fetch-error" class="px-4 pb-4 empty:hidden"></div>
-              <div class="flex justify-end rounded-b-lg border-t border-slate-200 bg-slate-50 px-4 py-3">
-                <button id="analyse" class="btn btn-primary btn-lg" disabled>Analyse</button>
-              </div>
-            </div>
+      <section id="screen-upload" class="mx-auto max-w-3xl">
+        <h1 class="text-xl font-semibold">Price list comparison</h1>
+        <p class="mb-5 text-sm text-slate-500">Upload a supplier price list and choose its brands. Current prices come from Brightpearl.</p>
+        <div class="panel">
+          <div id="pricelist-upload"></div>
+          <div id="brand-picker" class="border-t border-slate-200 p-4"></div>
+          <div id="fetch-error" class="px-4 pb-4 empty:hidden"></div>
+          <div class="flex justify-end rounded-b-lg border-t border-slate-200 bg-slate-50 px-4 py-3">
+            <button id="analyse" class="btn btn-primary btn-lg" disabled>Analyse</button>
           </div>
         </div>
       </section>
