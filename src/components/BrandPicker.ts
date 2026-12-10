@@ -54,11 +54,11 @@ export class BrandPicker {
         </button>
         <div id="brand-menu" class="absolute right-0 left-0 z-20 mt-1 hidden rounded-md border border-slate-300 bg-white p-2 text-sm shadow-lg">
           <input type="search" class="field mb-2 w-full" placeholder="Search brands" aria-label="Search brands" />
-          <ul class="relative max-h-64 overflow-y-auto" role="group" aria-label="Brands">
+          <ul class="relative max-h-64 overflow-y-auto overscroll-contain" role="group" aria-label="Brands">
             ${BRANDS.map(
               (b, i) => `
               <li data-brand="${esc(b.toLowerCase())}">
-                <label class="group flex cursor-pointer items-center gap-3 rounded-md p-2 text-slate-800 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                <label class="group relative flex cursor-pointer items-center gap-3 rounded-md p-2 text-slate-800 transition-colors hover:bg-slate-100 hover:text-slate-900">
                   <input id="brand-${i}" type="checkbox" class="sr-only" value="${esc(b)}" />
                   <span class="flex size-4 shrink-0 items-center justify-center rounded bg-white outline-1 outline-slate-300
                                group-has-[input:checked]:bg-rae group-has-[input:checked]:outline-rae
@@ -98,7 +98,7 @@ export class BrandPicker {
     this.menu.querySelector('[data-action=clear]')!.addEventListener('click', () => {
       this.chosen.clear();
       this.changed();
-      this.search.focus();
+      this.search.focus({ preventScroll: true });
     });
     this.menu.querySelector('[data-action=done]')!.addEventListener('click', () => this.close(true));
     this.chips.addEventListener('click', (e) => {
@@ -147,7 +147,33 @@ export class BrandPicker {
     this.toggle.setAttribute('aria-expanded', 'true');
     this.search.value = '';
     this.filter();
-    this.search.focus();
+    this.fitToWindow();
+    this.search.focus({ preventScroll: true });
+  }
+
+  /**
+   * Keep the open menu inside the window, so it never makes the page longer: open
+   * downwards if there is room, else upwards if there is more room there, and shorten
+   * the list to whatever space there is.
+   */
+  private fitToWindow(): void {
+    const list = this.list;
+    list.style.maxHeight = '';
+    this.menu.classList.remove('bottom-full', 'mb-1');
+    this.menu.classList.add('mt-1');
+    const gap = 12;
+    const box = this.toggle.getBoundingClientRect();
+    const below = window.innerHeight - box.bottom - gap;
+    const above = box.top - gap;
+    const chrome = this.menu.offsetHeight - list.offsetHeight; // search box, buttons, padding
+    const wanted = this.menu.offsetHeight;
+    const up = wanted > below && above > below;
+    if (up) {
+      this.menu.classList.remove('mt-1');
+      this.menu.classList.add('bottom-full', 'mb-1');
+    }
+    const room = (up ? above : below) - chrome;
+    if (wanted - chrome > room) list.style.maxHeight = `${Math.max(room, 120)}px`;
   }
 
   private close(refocus = false): void {
