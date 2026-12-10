@@ -1,7 +1,7 @@
 // App: wires the components together. Upload screen -> fetch from the product
 // API -> Results screen, and Back.
 
-import { fetchBrandProducts, fetchBySkus, unmatchedSkus, uniqueProducts, productsToSets, countStatuses, ApiError } from './lib/api';
+import { fetchBrandsProducts, fetchBySkus, unmatchedSkus, uniqueProducts, productsToSets, countStatuses, ApiError } from './lib/api';
 import { classify, HIDDEN_BY_DEFAULT, STATUS, type Status } from './lib/classify';
 import { DEFAULT_OPTIONS } from './lib/flags';
 import { buildRows, applyFlags, defaultOrder, summarise } from './lib/viewmodel';
@@ -49,7 +49,7 @@ const app: AppState = {
 initTooltips();
 
 const analyseButton = byId<HTMLButtonElement>('analyse');
-const updateAnalyse = () => (analyseButton.disabled = !(upload.isValid && brand.value));
+const updateAnalyse = () => (analyseButton.disabled = !(upload.isValid && brand.value.length));
 
 const brand = new BrandPicker(byId('brand-picker'), updateAnalyse);
 const upload = new UploadCard(byId('pricelist-upload'), {
@@ -96,30 +96,36 @@ byId('clear-filters').addEventListener('click', () => {
 
 // ---------- analyse ----------
 
-/** Fetch the brand's products (and any price-list SKUs found under another brand), then compare. */
+/** Fetch the chosen brands' products (and any price-list SKUs found under another brand), then compare. */
 async function analyse(): Promise<void> {
   const P = upload.priceList;
   const chosen = brand.value;
-  if (!P || !chosen) return;
+  if (!P || !chosen.length) return;
+  const names = chosen.length === 1 ? chosen[0]! : `${chosen.length} brands'`;
   const ctrl = new AbortController();
   byId('fetch-error').innerHTML = '';
-  loading.show(`Fetching ${chosen} products from Brightpearl…`, ctrl);
+  loading.show(`Fetching ${names} products from Brightpearl…`, ctrl);
   try {
-    const products = await fetchBrandProducts(chosen, { signal: ctrl.signal });
+    const { products, perBrand } = await fetchBrandsProducts(chosen, {
+      signal: ctrl.signal,
+      onProgress: (done, total) => total > 1 && loading.setDetail(`${nf(done)} of ${nf(total)} brands`),
+    });
+    loading.setDetail('');
     const missing = unmatchedSkus(P, products);
     let lookup: Awaited<ReturnType<typeof fetchBySkus>> = { products: [], skipped: 0 };
     if (missing.length) {
-      loading.setText(`Looking up ${nf(missing.length)} price-list SKUs not found under ${chosen}…`);
+      loading.setText(`Looking up ${nf(missing.length)} price-list SKUs not found under ${chosen.length === 1 ? chosen[0] : 'the chosen brands'}…`);
       lookup = await fetchBySkus(missing, {
         signal: ctrl.signal,
         onProgress: (done, total) => total > 100 && loading.setDetail(`${nf(done)} of ${nf(total)}`),
       });
     }
     const sets = productsToSets(uniqueProducts([...products, ...lookup.products]));
-    app.files = { P, LD: sets.LD, L: sets.L, A: sets.A, brand: chosen };
+    app.files = { P, LD: sets.LD, L: sets.L, A: sets.A, brands: chosen };
     app.fetched = {
-      brand: chosen,
+      brands: chosen,
       brandProducts: products.length,
+      perBrand,
       otherBrandSkus: new Set(lookup.products.map((p) => String(p.sku).toUpperCase())).size,
       statusCounts: countStatuses(products),
       unknownStatuses: sets.unknownStatuses,

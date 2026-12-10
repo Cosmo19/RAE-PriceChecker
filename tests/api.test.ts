@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBySkus, ApiError } from '../src/lib/api';
-import { suggestBrand } from '../src/components/BrandPicker';
+import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBrandsProducts, fetchBySkus, ApiError } from '../src/lib/api';
+import { suggestBrand, brandLabel } from '../src/components/BrandPicker';
 import { classify, STATUS } from '../src/lib/classify';
 import { applyFlags, buildRows } from '../src/lib/viewmodel';
 import { makeFile, pl, bp } from './helpers';
@@ -42,10 +42,19 @@ describe('productsToSets', () => {
 
   it('flags a SKU found under another brand than the one chosen', () => {
     const P = makeFile('priceList', [pl('A', 10), pl('B', 10)]);
-    const files = { P, ...productsToSets([bp('A', 10, { brand: 'Beal' }), bp('B', 10, { brand: 'Petzl', id: 2 })]), brand: 'beal' };
+    const files = { P, ...productsToSets([bp('A', 10, { brand: 'Beal' }), bp('B', 10, { brand: 'Petzl', id: 2 })]), brands: ['beal'] };
     const rows = applyFlags(buildRows(classify(files)), files);
     expect(rows.find((r) => r.sku === 'A')!.flagNames).not.toContain('Brand mismatch');
     expect(rows.find((r) => r.sku === 'B')!.flagNames).toContain('Brand mismatch');
+  });
+
+  it('accepts any of several chosen brands', () => {
+    const P = makeFile('priceList', [pl('A', 10), pl('B', 10), pl('C', 10)]);
+    const sets = productsToSets([bp('A', 10, { brand: 'Beal' }), bp('B', 10, { brand: 'Petzl', id: 2 }), bp('C', 10, { brand: 'DMM', id: 3 })]);
+    const files = { P, ...sets, brands: ['Beal', 'Petzl'] };
+    const rows = applyFlags(buildRows(classify(files)), files);
+    expect(rows.filter((r) => r.flagNames.includes('Brand mismatch')).map((r) => r.sku)).toEqual(['C']);
+    expect(rows.find((r) => r.sku === 'C')!.flags.find((f) => f.flag === 'Brand mismatch')!.detail).toMatch(/one of Beal, Petzl/);
   });
 });
 
@@ -70,6 +79,12 @@ describe('product helpers', () => {
     expect(suggestBrand('Beal_-_New_Price_List.xls', brands)).toBe('Beal');
     expect(suggestBrand('black-diamond 2027.xlsx', brands)).toBe('Black Diamond');
     expect(suggestBrand('prices.xls', brands)).toBe(null);
+  });
+
+  it('labels the brand dropdown by what is ticked', () => {
+    expect(brandLabel([])).toBe('Choose brands…');
+    expect(brandLabel(['Beal', 'Petzl'])).toBe('Beal, Petzl');
+    expect(brandLabel(['Beal', 'Petzl', 'DMM'])).toBe('3 brands');
   });
 });
 
@@ -102,5 +117,20 @@ describe('fetching', () => {
     expect(skipped).toBe(2);
     expect(f).toHaveBeenCalledTimes(2);
     expect(new URL(f.mock.calls[1]![0], 'http://x/').searchParams.get('sku')!.split(',')).toHaveLength(50);
+  });
+
+  it('fetches several brands, one request each, and counts per brand', async () => {
+    const f = vi.fn(async (url: string) => {
+      const brand = new URL(url, 'http://x/').searchParams.get('brandName');
+      const response = brand === 'Beal' ? [bp('A', 1, { brand: 'Beal' }), bp('B', 1, { brand: 'Beal', id: 2 })] : brand === 'Petzl' ? [bp('C', 1, { brand: 'Petzl', id: 3 })] : [];
+      return new Response(JSON.stringify({ response }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', f);
+    const progress: number[] = [];
+    const { products, perBrand } = await fetchBrandsProducts(['Beal', 'Petzl', 'DMM'], { onProgress: (d) => progress.push(d) });
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(products.map((p) => p.sku)).toEqual(['A', 'B', 'C']);
+    expect(perBrand).toEqual({ Beal: 2, Petzl: 1, DMM: 0 });
+    expect(progress).toEqual([1, 2, 3]);
   });
 });

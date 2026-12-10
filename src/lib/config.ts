@@ -80,6 +80,8 @@ export const API_INCLUDE = ['sku', 'costPrice', 'landedCostPrice', 'listPrice', 
 
 /** Price-list SKUs not found under the chosen brand are looked up by SKU, this many per request. */
 export const SKU_LOOKUP_BATCH = 100;
+/** Brand requests sent at once when several brands are chosen. */
+export const BRAND_CONCURRENCY = 4;
 
 /**
  * Brightpearl product status -> the sets classify.ts works with:

@@ -1,6 +1,6 @@
 # Price List Comparison Tool
 
-Compares an incoming supplier price list against Brightpearl's current products for one brand, classifies every SKU and flags likely pricing errors. The price list is read in the browser; Brightpearl data comes from the RAE product API. See [SPEC.md](SPEC.md) (written for the earlier export-upload version).
+Compares an incoming supplier price list against Brightpearl's current products for one or more brands, classifies every SKU and flags likely pricing errors. The price list is read in the browser; Brightpearl data comes from the RAE product API. See [SPEC.md](SPEC.md) (written for the earlier export-upload version).
 
 ## Run it
 
@@ -29,7 +29,7 @@ The browser calls `/api/product` on the same server. A small Vite plugin (`serve
 
 - `.env` is ignored by git; `.env.example` shows the variables. `RAE_API_URL` overrides the endpoint.
 - **Fields requested** (`include=`): `sku, costPrice, landedCostPrice, listPrice, retailPrice, status, brandName, productTypeName, onHand`, plus the defaults `productId, productName, variant`. `costPrice` and `landedCostPrice` are staff-only, so the token must have staff access.
-- **Brand.** The price list has no brand, so it is chosen from `src/lib/brands.json` (pre-selected when the filename names one) and sent as `brandName=`.
+- **Brands.** The price list has no brand, so one or more are ticked in a searchable checkbox dropdown listing `src/lib/brands.json` (the brand the filename names is ticked for you). Each brand is fetched with its own `brandName=` request, up to 4 at once, and the results are combined. A product whose Brightpearl brand is none of the ticked brands is flagged "Brand"; a ticked brand that returns no products gets a warning.
 - **SKUs not found under the brand** are looked up by SKU (`sku=A,B,…`, 100 per request). Any found are compared as normal and flagged "Brand", so a product filed under another brand is not reported as New. SKUs containing `,` or `%` are skipped, since the API reads those as OR and wildcard.
 - **Statuses** map to the sets the classifier uses: `LIVE` → Live, `DISCONTINUED` → Discontinued, `ARCHIVED` → Archived (`STATUS_SETS` in `src/lib/config.ts`). Any other status is treated as Discontinued and reported above the results.
 - **Product name** is `productName`, with the option values from `variant` in brackets.

@@ -2,7 +2,7 @@
 // brand, and turn products into the LD / L / A sets classify.js works with.
 // The request goes to API_URL on the same server, which adds the credentials.
 
-import { API_URL, API_INCLUDE, SKU_LOOKUP_BATCH, COLUMN_MAP, STATUS_SETS } from './config';
+import { API_URL, API_INCLUDE, SKU_LOOKUP_BATCH, BRAND_CONCURRENCY, COLUMN_MAP, STATUS_SETS } from './config';
 import { normaliseRows, cleanSku } from './normalise';
 import type { BpSetKey, NormalisedFile, Product, SourceRow } from './types';
 
@@ -41,6 +41,30 @@ async function getProducts(params: Record<string, string>, signal?: AbortSignal)
 /** Every product of one brand. */
 export function fetchBrandProducts(brand: string, { signal }: { signal?: AbortSignal } = {}): Promise<Product[]> {
   return getProducts({ brandName: brand }, signal);
+}
+
+/**
+ * Every product of several brands: one request per brand, a few at a time.
+ * Returns the products and how many each brand returned.
+ */
+export async function fetchBrandsProducts(
+  brands: readonly string[],
+  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
+): Promise<{ products: Product[]; perBrand: Record<string, number> }> {
+  const results: Product[][] = new Array(brands.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < brands.length) {
+      const i = next++;
+      results[i] = await fetchBrandProducts(brands[i]!, { signal });
+      onProgress?.(++done, brands.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BRAND_CONCURRENCY, brands.length) }, worker));
+  const perBrand: Record<string, number> = {};
+  brands.forEach((b, i) => (perBrand[b] = results[i]!.length));
+  return { products: results.flat(), perBrand };
 }
 
 /**

@@ -23,7 +23,8 @@ export const FLAG_ORDER: FlagName[] = Object.values(FLAG);
 
 export interface FlagContext {
   priceListFields: PriceField[];
-  majorityBrand: Record<BpSetKey, string | null>;
+  /** The brands each Brightpearl set should be; empty when unknown. */
+  expectedBrands: Record<BpSetKey, string[]>;
 }
 
 export const DEFAULT_OPTIONS: FlagOptions = { amber: THRESHOLDS.amber, red: THRESHOLDS.red, sellsBelowCost: false };
@@ -102,9 +103,10 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
     );
   }
 
-  const majority = row.bpSet ? ctx.majorityBrand[row.bpSet] : null;
-  if (majority && row.brand && row.brand.toLowerCase() !== majority.toLowerCase()) {
-    add(FLAG.BRAND, SEVERITY.WARN, `Brand in Brightpearl is "${row.brand}", not "${majority}"`);
+  const expected = row.bpSet ? ctx.expectedBrands[row.bpSet] : [];
+  if (expected.length && row.brand && !expected.some((b) => b.toLowerCase() === row.brand!.toLowerCase())) {
+    const want = expected.length === 1 ? `"${expected[0]}"` : `one of ${expected.join(', ')}`;
+    add(FLAG.BRAND, SEVERITY.WARN, `Brand in Brightpearl is "${row.brand}", not ${want}`);
   }
 
   if (opts.sellsBelowCost && row.inP) {
@@ -126,13 +128,16 @@ export function highestSeverity(flags: Flag[]): Severity | null {
 }
 
 /**
- * Context shared by every row: which price-list fields exist, and the brand each
- * Brightpearl set should be (the brand chosen for the run, else the set's most common brand).
+ * Context shared by every row: which price-list fields exist, and the brands each
+ * Brightpearl set should be (the brands chosen for the run, else the set's most common brand).
  */
 export function flagContext(files: Files): FlagContext {
-  const majorityBrand = {} as FlagContext['majorityBrand'];
-  for (const key of ['LD', 'L', 'A'] as const) majorityBrand[key] = files.brand ?? files[key]?.brands?.[0]?.brand ?? null;
-  return { priceListFields: files.P ? files.P.mappedPriceFields : [], majorityBrand };
+  const expectedBrands = {} as FlagContext['expectedBrands'];
+  for (const key of ['LD', 'L', 'A'] as const) {
+    const majority = files[key]?.brands?.[0]?.brand;
+    expectedBrands[key] = files.brands?.length ? [...files.brands] : majority ? [majority] : [];
+  }
+  return { priceListFields: files.P ? files.P.mappedPriceFields : [], expectedBrands };
 }
 
 /** Median of the non-null values, or null. */

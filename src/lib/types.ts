@@ -84,13 +84,13 @@ export interface NormalisedFile {
   brands: BrandCount[] | null;
 }
 
-/** Everything one comparison runs on. `brand` is the brand chosen for the run. */
+/** Everything one comparison runs on. `brands` are the brands chosen for the run. */
 export interface Files {
   P?: NormalisedFile | null;
   LD?: NormalisedFile | null;
   L?: NormalisedFile | null;
   A?: NormalisedFile | null;
-  brand?: string | null;
+  brands?: readonly string[] | null;
 }
 
 // ---------- product API ----------

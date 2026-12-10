@@ -39,7 +39,6 @@ export class UploadCard {
     private readonly el: HTMLElement,
     private readonly opts: UploadCardOptions,
   ) {
-    this.el.classList.add('panel');
     this.wireDrop();
     this.render();
   }
