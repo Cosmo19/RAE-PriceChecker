@@ -105,7 +105,8 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 #results-table th.group-head { cursor: pointer; user-select: none; background: var(--color-slate-100); border-left: 1px solid var(--color-slate-300); }
 #results-table th.group-head:hover { background: var(--color-slate-200); }
 #results-table .caret { display: inline-block; width: 0.9em; color: var(--color-slate-500); }
-#results-table td.col-sku { font-weight: 600; padding-left: 0.6rem; }
+/* Same clear space either side of the SKU: 0.5rem, plus the 5px severity stripe on the left */
+#results-table td.col-sku { font-weight: 600; padding-left: calc(5px + 0.5rem); padding-right: 0.5rem; }
 /* SKU and Status take only the room their content needs; spare width goes to the price columns */
 #results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
 /* Product name has a fixed width so spare space goes to the price columns, not here */
