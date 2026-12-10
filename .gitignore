@@ -8,3 +8,6 @@ SPOT_CHECK_*.md
 .env
 .env.*
 !.env.example
+
+# Supplier list: names people as well as companies, so it stays out of this public repo
+src/lib/suppliers.csv
