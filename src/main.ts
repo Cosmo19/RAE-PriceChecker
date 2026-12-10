@@ -1,7 +1,7 @@
 // App: wires the components together. Upload screen -> fetch from the product
 // API -> Results screen, and Back.
 
-import { fetchBrandsProducts, fetchBySkus, unmatchedSkus, uniqueProducts, productsToSets, countStatuses, ApiError } from './lib/api';
+import { fetchProductsBy, fetchBySkus, unmatchedSkus, uniqueProducts, productsToSets, countStatuses, ApiError } from './lib/api';
 import { classify, HIDDEN_BY_DEFAULT, STATUS, type Status } from './lib/classify';
 import { DEFAULT_OPTIONS } from './lib/flags';
 import { buildRows, applyFlags, defaultOrder, summarise } from './lib/viewmodel';
@@ -11,6 +11,7 @@ import { byId, esc, nf } from './components/dom';
 import { initTooltips } from './components/Tooltip';
 import { UploadCard } from './components/UploadCard';
 import { BrandPicker } from './components/BrandPicker';
+import { SupplierPicker } from './components/SupplierPicker';
 import { LoadingOverlay } from './components/LoadingOverlay';
 import { ResultsHeader, type FetchSummary } from './components/ResultsHeader';
 import { SummaryCards } from './components/SummaryCards';
@@ -53,9 +54,10 @@ const app: AppState = {
 initTooltips();
 
 const analyseButton = byId<HTMLButtonElement>('analyse');
-const updateAnalyse = () => (analyseButton.disabled = !(upload.isValid && brand.value.length));
+const updateAnalyse = () => (analyseButton.disabled = !(upload.isValid && (brand.value.length || supplier.value.length)));
 
 const brand = new BrandPicker(byId('brand-picker'), updateAnalyse);
+const supplier = new SupplierPicker(byId('supplier-picker'), updateAnalyse);
 const upload = new UploadCard(byId('pricelist-upload'), {
   onChange: updateAnalyse,
   onFileLoaded: (name) => brand.suggestFrom(name),
@@ -100,36 +102,53 @@ byId('clear-filters').addEventListener('click', () => {
 
 // ---------- analyse ----------
 
-/** Fetch the chosen brands' products (and any price-list SKUs found under another brand), then compare. */
+/** What a list of chosen names reads as in messages: "Beal", "Beal and Petzl", "3 suppliers". */
+const describe = (items: string[], plural: string) =>
+  items.length === 1 ? items[0]! : items.length === 2 ? `${items[0]} and ${items[1]}` : `${items.length} ${plural}`;
+
+/**
+ * Fetch the products of the chosen brands and suppliers (and any price-list SKUs found
+ * under neither), then compare.
+ */
 async function analyse(): Promise<void> {
   const P = upload.priceList;
-  const chosen = brand.value;
-  if (!P || !chosen.length) return;
-  const names = chosen.length === 1 ? chosen[0]! : `${chosen.length} brands'`;
+  const brands = brand.value;
+  const suppliers = supplier.value;
+  if (!P || !(brands.length || suppliers.length)) return;
+  const scope = [brands.length ? describe(brands, 'brands') : '', suppliers.length ? describe(suppliers, 'suppliers') : ''].filter(Boolean).join(' and ');
   const ctrl = new AbortController();
   byId('fetch-error').innerHTML = '';
-  loading.show(`Fetching ${names} products from Brightpearl…`, ctrl);
+  loading.show(`Fetching ${scope} products from Brightpearl…`, ctrl);
   try {
-    const { products, perBrand } = await fetchBrandsProducts(chosen, {
-      signal: ctrl.signal,
-      onProgress: (done, total) => total > 1 && loading.setDetail(`${nf(done)} of ${nf(total)} brands`),
-    });
+    const total = brands.length + suppliers.length;
+    let done = 0;
+    const onProgress = () => total > 1 && loading.setDetail(`${nf(++done)} of ${nf(total)} requests`);
+    const [byBrand, bySupplier] = await Promise.all([
+      fetchProductsBy('brandName', brands, { signal: ctrl.signal, onProgress }),
+      fetchProductsBy('primarySupplierName', suppliers, { signal: ctrl.signal, onProgress }),
+    ]);
     loading.setDetail('');
+    const products = uniqueProducts([...byBrand.products, ...bySupplier.products]);
     const missing = unmatchedSkus(P, products);
     let lookup: Awaited<ReturnType<typeof fetchBySkus>> = { products: [], skipped: 0 };
     if (missing.length) {
-      loading.setText(`Looking up ${nf(missing.length)} price-list SKUs not found under ${chosen.length === 1 ? chosen[0] : 'the chosen brands'}…`);
+      loading.setText(`Looking up ${nf(missing.length)} price-list SKUs not found under ${scope}…`);
       lookup = await fetchBySkus(missing, {
         signal: ctrl.signal,
-        onProgress: (done, total) => total > 100 && loading.setDetail(`${nf(done)} of ${nf(total)}`),
+        onProgress: (d, t) => t > 100 && loading.setDetail(`${nf(d)} of ${nf(t)}`),
       });
     }
     const sets = productsToSets(uniqueProducts([...products, ...lookup.products]));
-    app.files = { P, LD: sets.LD, L: sets.L, A: sets.A, brands: chosen };
+    // A product is in scope if its brand is a chosen brand or the brand of a product a
+    // chosen supplier supplies; anything else found by SKU is flagged "Brand".
+    const supplierBrands = bySupplier.products.map((p) => String(p.brandName ?? '')).filter(Boolean);
+    app.files = { P, LD: sets.LD, L: sets.L, A: sets.A, brands: [...new Set([...brands, ...supplierBrands])] };
     app.fetched = {
-      brands: chosen,
+      brands,
+      suppliers,
       brandProducts: products.length,
-      perBrand,
+      perBrand: byBrand.counts,
+      perSupplier: bySupplier.counts,
       otherBrandSkus: new Set(lookup.products.map((p) => String(p.sku).toUpperCase())).size,
       statusCounts: countStatuses(products),
       unknownStatuses: sets.unknownStatuses,

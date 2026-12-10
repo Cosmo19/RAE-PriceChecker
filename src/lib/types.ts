@@ -107,6 +107,8 @@ export interface Product {
   retailPrice?: string | number | null;
   status?: string | null;
   brandName?: string | null;
+  /** Only when asked for (staff only). */
+  primarySupplierName?: string | null;
   productTypeName?: string | null;
   onHand?: string | number | null;
 }

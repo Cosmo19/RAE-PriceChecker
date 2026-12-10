@@ -7,10 +7,14 @@ import { esc, nf } from './dom';
 export interface FetchSummary {
   /** The brands chosen for the run. */
   brands: string[];
-  /** Products returned for the chosen brands, in all. */
+  /** The suppliers chosen for the run. */
+  suppliers: string[];
+  /** Products returned for the chosen brands and suppliers, in all (each counted once). */
   brandProducts: number;
   /** Products returned per chosen brand. */
   perBrand: Record<string, number>;
+  /** Products returned per chosen supplier. */
+  perSupplier: Record<string, number>;
   /** Price-list SKUs found under another brand. */
   otherBrandSkus: number;
   /** Brand products per Brightpearl status. */
@@ -32,17 +36,24 @@ export class ResultsHeader {
       .filter((k) => m.statusCounts[k])
       .map((k) => `${k.charAt(0)}${k.slice(1).toLowerCase()} ${nf(m.statusCounts[k])}`)
       .join(', ');
-    const perBrand = m.brands.length > 1 ? ` [${m.brands.map((b) => `${b} ${nf(m.perBrand[b] ?? 0)}`).join(', ')}]` : '';
-    this.metaEl.textContent = `${m.brands.join(', ')}: ${nf(m.brandProducts)} Brightpearl products${byStatus ? ` (${byStatus})` : ''}${perBrand}`;
+    const sources = [...m.brands.map((b) => [b, m.perBrand[b] ?? 0] as const), ...m.suppliers.map((s) => [`supplier ${s}`, m.perSupplier[s] ?? 0] as const)];
+    const scope = [m.brands.join(', '), m.suppliers.length ? `supplier${m.suppliers.length > 1 ? 's' : ''} ${m.suppliers.join(', ')}` : ''].filter(Boolean).join('; ');
+    const breakdown = sources.length > 1 ? ` [${sources.map(([name, n]) => `${name} ${nf(n)}`).join(', ')}]` : '';
+    this.metaEl.textContent = `${scope}: ${nf(m.brandProducts)} Brightpearl products${byStatus ? ` (${byStatus})` : ''}${breakdown}`;
 
     const warnings: Array<['warn' | 'info', string]> = [];
-    const none = m.brands.filter((b) => !m.perBrand[b]);
-    if (none.length) {
-      const which = none.length === 1 ? `the brand "${none[0]}"` : `the brands ${none.map((b) => `"${b}"`).join(', ')}`;
-      warnings.push(['warn', `Brightpearl returned no products for ${which}. Check the brand is right: every price-list SKU not found elsewhere shows as New.`]);
+    const quote = (xs: string[]) => xs.map((x) => `"${x}"`).join(', ');
+    const noBrand = m.brands.filter((b) => !m.perBrand[b]);
+    const noSupplier = m.suppliers.filter((s) => !m.perSupplier[s]);
+    if (noBrand.length || noSupplier.length) {
+      const which = [
+        noBrand.length ? `the brand${noBrand.length > 1 ? 's' : ''} ${quote(noBrand)}` : '',
+        noSupplier.length ? `the supplier${noSupplier.length > 1 ? 's' : ''} ${quote(noSupplier)}` : '',
+      ].filter(Boolean).join(' or ');
+      warnings.push(['warn', `Brightpearl returned no products for ${which}. Check the choice is right: every price-list SKU not found elsewhere shows as New.`]);
     }
     if (m.otherBrandSkus) {
-      warnings.push(['info', `${nf(m.otherBrandSkus)} price-list SKU(s) were found in Brightpearl under another brand. They are compared as normal and flagged "Brand".`]);
+      warnings.push(['info', `${nf(m.otherBrandSkus)} price-list SKU(s) were found in Brightpearl outside the chosen brands and suppliers. They are compared as normal and flagged "Brand".`]);
     }
     if (m.unknownStatuses.length) {
       warnings.push(['warn', `Unrecognised Brightpearl status: ${m.unknownStatuses.join(', ')}. Those products are treated as Discontinued.`]);

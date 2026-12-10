@@ -191,8 +191,8 @@ div.dt-container .dt-paging .dt-paging-button.current:hover { @apply border-rae 
 div.dt-container div.dt-buttons > .dt-button.buttons-colvis { @apply form-select pr-8; }
 div.dt-container div.dt-buttons > .dt-button.buttons-colvis span.dt-button-down-arrow { display: none; }
 
-/* Brand dropdown (BrandPicker): chevron flips while open */
-#brand-toggle[aria-expanded="true"] .chevron { rotate: 180deg; }
+/* Checkbox dropdowns (MultiSelect): chevron flips while open */
+.ms-toggle[aria-expanded="true"] .chevron { rotate: 180deg; }
 
 /* Tailwind's own type scale everywhere: DataTables' menus otherwise shrink their text by em */
 div.dt-container, div.dtcc-dropdown, div.dt-button-collection { --dtcc-popover_font-size: var(--text-sm); }

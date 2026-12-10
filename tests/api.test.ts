@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBrandsProducts, fetchBySkus, ApiError } from '../src/lib/api';
+import { productsToSets, itemName, uniqueProducts, unmatchedSkus, countStatuses, fetchBrandProducts, fetchBrandsProducts, fetchProductsBy, fetchSupplierNames, fetchBySkus, ApiError } from '../src/lib/api';
 import { suggestBrand, brandLabel } from '../src/components/BrandPicker';
 import { classify, STATUS } from '../src/lib/classify';
 import { applyFlags, buildRows } from '../src/lib/viewmodel';
@@ -132,5 +132,22 @@ describe('fetching', () => {
     expect(products.map((p) => p.sku)).toEqual(['A', 'B', 'C']);
     expect(perBrand).toEqual({ Beal: 2, Petzl: 1, DMM: 0 });
     expect(progress).toEqual([1, 2, 3]);
+  });
+
+  it('fetches by supplier with the primarySupplierName filter', async () => {
+    const f = reply(200, { response: [bp('A', 1)] });
+    vi.stubGlobal('fetch', f);
+    const { counts } = await fetchProductsBy('primarySupplierName', ['Beal UK']);
+    expect(new URL(f.mock.calls[0]![0], 'http://x/').searchParams.get('primarySupplierName')).toBe('Beal UK');
+    expect(counts).toEqual({ 'Beal UK': 1 });
+  });
+
+  it('lists supplier names once each, sorted, asking only for that column', async () => {
+    const f = reply(200, { response: [{ primarySupplierName: 'Petzl' }, { primarySupplierName: 'beal uk' }, { primarySupplierName: 'Petzl' }, { primarySupplierName: null }, { primarySupplierName: ' ' }] });
+    vi.stubGlobal('fetch', f);
+    expect(await fetchSupplierNames()).toEqual(['beal uk', 'Petzl']);
+    const url = new URL(f.mock.calls[0]![0], 'http://x/');
+    expect(url.searchParams.get('include')).toBe('primarySupplierName');
+    expect(url.searchParams.get('status')).toBe('LIVE,DISCONTINUED');
   });
 });

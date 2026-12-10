@@ -19,7 +19,7 @@ npm run preview        # serve dist/ with the API proxy
 TypeScript (strict), no UI framework.
 
 - `src/lib/` — the pipeline, pure and DOM-free: `parse` → `normalise` → `classify` → `flags` → `viewmodel`, plus `api` (product API) and `config`. Shared shapes are in `types.ts`.
-- `src/components/` — one class per piece of UI, each rendering into a mount point in `index.html`: `UploadCard`, `BrandPicker`, `LoadingOverlay`, `ResultsHeader`, `SummaryCards`, `ThresholdControls`, `ResultsTable`, `Tooltip`.
+- `src/components/` — one class per piece of UI, each rendering into a mount point in `index.html`: `UploadCard`, `MultiSelect` (the checkbox dropdown), `BrandPicker`, `SupplierPicker`, `LoadingOverlay`, `ResultsHeader`, `SummaryCards`, `ThresholdControls`, `ResultsTable`, `Tooltip`.
 - `src/main.ts` — app state, and wiring the components together.
 - `server/product-api.ts` — the API proxy (below).
 
@@ -30,6 +30,7 @@ The browser calls `/api/product` on the same server. A small Vite plugin (`serve
 - `.env` is ignored by git; `.env.example` shows the variables. `RAE_API_URL` overrides the endpoint.
 - **Fields requested** (`include=`): `sku, costPrice, landedCostPrice, listPrice, retailPrice, status, brandName, productTypeName, onHand`, plus the defaults `productId, productName, variant`. `costPrice` and `landedCostPrice` are staff-only, so the token must have staff access.
 - **Brands.** The price list has no brand, so one or more are ticked in a searchable checkbox dropdown listing `src/lib/brands.json` (the brand the filename names is ticked for you). Each brand is fetched with its own `brandName=` request, up to 4 at once, and the results are combined. A product whose Brightpearl brand is none of the ticked brands is flagged "Brand"; a ticked brand that returns no products gets a warning.
+- **Suppliers.** Under the brands, suppliers can be ticked as well as, or instead of, brands. The API has no supplier list, so the names are gathered when the page opens from one request for the `primarySupplierName` of every Live and Discontinued product (kept for the browser session). Each ticked supplier is fetched with `primarySupplierName=` (staff only). A product counts as in scope if its brand is a ticked brand or the brand of a product a ticked supplier supplies; SKUs found outside that are flagged "Brand".
 - **SKUs not found under the brand** are looked up by SKU (`sku=A,B,…`, 100 per request). Any found are compared as normal and flagged "Brand", so a product filed under another brand is not reported as New. SKUs containing `,` or `%` are skipped, since the API reads those as OR and wildcard.
 - **Statuses** map to the sets the classifier uses: `LIVE` → Live, `DISCONTINUED` → Discontinued, `ARCHIVED` → Archived (`STATUS_SETS` in `src/lib/config.ts`). Any other status is treated as Discontinued and reported above the results.
 - **Product name** is `productName`, with the option values from `variant` in brackets.

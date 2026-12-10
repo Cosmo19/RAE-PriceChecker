@@ -14,8 +14,8 @@ interface ApiBody {
 }
 
 /** One GET; returns the response array or throws ApiError with the API's own message. */
-async function getProducts(params: Record<string, string>, signal?: AbortSignal): Promise<Product[]> {
-  const qs = new URLSearchParams({ ...params, include: API_INCLUDE.join(',') });
+async function getProducts(params: Record<string, string>, signal?: AbortSignal, include: readonly string[] = API_INCLUDE): Promise<Product[]> {
+  const qs = new URLSearchParams({ ...params, include: include.join(',') });
   let res: Response;
   try {
     res = await fetch(`${API_URL}?${qs}`, { signal, headers: { Accept: 'application/json' } });
@@ -31,7 +31,7 @@ async function getProducts(params: Record<string, string>, signal?: AbortSignal)
   }
   if (!res.ok || !body || body.error) {
     const msg = body?.error?.map((e) => e.error).join('; ');
-    const hint = res.status === 403 ? ' The token needs staff access for cost prices.' : '';
+    const hint = res.status === 403 ? ' The token needs staff access for cost prices and suppliers.' : '';
     throw new ApiError(`Product API error ${res.status}: ${msg || res.statusText || 'unexpected response'}.${hint}`);
   }
   if (!Array.isArray(body.response)) throw new ApiError('Product API returned no product list.');
@@ -43,28 +43,64 @@ export function fetchBrandProducts(brand: string, { signal }: { signal?: AbortSi
   return getProducts({ brandName: brand }, signal);
 }
 
+type Progress = { signal?: AbortSignal; onProgress?: (done: number, total: number) => void };
+
 /**
- * Every product of several brands: one request per brand, a few at a time.
- * Returns the products and how many each brand returned.
+ * Every product whose `column` is one of `values`: one request per value, a few at a
+ * time (one request per value, rather than the API's comma OR, so each can be counted).
+ * Returns the products and how many each value returned.
  */
-export async function fetchBrandsProducts(
-  brands: readonly string[],
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void } = {},
-): Promise<{ products: Product[]; perBrand: Record<string, number> }> {
-  const results: Product[][] = new Array(brands.length);
+export async function fetchProductsBy(
+  column: 'brandName' | 'primarySupplierName',
+  values: readonly string[],
+  { signal, onProgress }: Progress = {},
+): Promise<{ products: Product[]; counts: Record<string, number> }> {
+  const results: Product[][] = new Array(values.length);
   let next = 0;
   let done = 0;
   const worker = async () => {
-    while (next < brands.length) {
+    while (next < values.length) {
       const i = next++;
-      results[i] = await fetchBrandProducts(brands[i]!, { signal });
-      onProgress?.(++done, brands.length);
+      results[i] = await getProducts({ [column]: values[i]! }, signal);
+      onProgress?.(++done, values.length);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(BRAND_CONCURRENCY, brands.length) }, worker));
-  const perBrand: Record<string, number> = {};
-  brands.forEach((b, i) => (perBrand[b] = results[i]!.length));
-  return { products: results.flat(), perBrand };
+  await Promise.all(Array.from({ length: Math.min(BRAND_CONCURRENCY, values.length) }, worker));
+  const counts: Record<string, number> = {};
+  values.forEach((v, i) => (counts[v] = results[i]!.length));
+  return { products: results.flat(), counts };
+}
+
+/** Every product of several brands, with how many each brand returned. */
+export async function fetchBrandsProducts(brands: readonly string[], opts: Progress = {}): Promise<{ products: Product[]; perBrand: Record<string, number> }> {
+  const { products, counts } = await fetchProductsBy('brandName', brands, opts);
+  return { products, perBrand: counts };
+}
+
+const SUPPLIER_CACHE = 'price-compare:suppliers';
+
+/**
+ * The primary supplier names of all Live and Discontinued products, sorted. The API has
+ * no supplier list, so this asks for that one column of every such product; the answer
+ * is kept for the browser session.
+ */
+export async function fetchSupplierNames({ signal }: { signal?: AbortSignal } = {}): Promise<string[]> {
+  try {
+    const cached = sessionStorage.getItem(SUPPLIER_CACHE);
+    if (cached) return JSON.parse(cached) as string[];
+  } catch {
+    // no sessionStorage (tests): fetch
+  }
+  const rows = await getProducts({ status: 'LIVE,DISCONTINUED' }, signal, ['primarySupplierName']);
+  const names = [...new Set(rows.map((r) => String(r.primarySupplierName ?? '').trim()).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base' }),
+  );
+  try {
+    sessionStorage.setItem(SUPPLIER_CACHE, JSON.stringify(names));
+  } catch {
+    // not cached: fine
+  }
+  return names;
 }
 
 /**
