@@ -1,6 +1,6 @@
-// The supplier list for the Suppliers dropdown. It is read from src/lib/suppliers.csv
-// (one column, "company_name"), which is kept out of git because it names people as
-// well as companies. Without that file the names are gathered from the product API.
+// The supplier list for the Suppliers dropdown, read from src/lib/suppliers.csv
+// (one column, "company_name"). Without that file the names are gathered from the
+// product API.
 
 /** Supplier names from a one-column CSV: header skipped, quotes removed, blanks and repeats dropped, sorted. */
 export function parseSupplierCsv(text: string): string[] {
