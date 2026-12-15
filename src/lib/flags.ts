@@ -1,6 +1,6 @@
 // Price comparison and flag rules. Pure functions: no DOM.
 
-import { PRICE_FIELDS, FIELD_LABELS, THRESHOLDS } from './config';
+import { PRICE_FIELDS, FIELD_LABELS, THRESHOLDS, formatMoney } from './config';
 import { round2 } from './normalise';
 import type { BpSetKey, ClassifiedRow, Files, Flag, FlagOptions, PriceField, SetKey, Severity } from './types';
 
@@ -73,7 +73,7 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
       if (a >= opts.red) large.push(text);
       else if (a >= opts.amber) notable.push(text);
       if (pct! < 0) down.push(text);
-      if (isDecimalSlip(current, next)) slip.push(`${label(f)} ${current.toFixed(2)} → ${next.toFixed(2)}`);
+      if (isDecimalSlip(current, next)) slip.push(`${label(f)} ${formatMoney(f, current)} → ${formatMoney(f, next)}`);
     }
     if (large.length) add(FLAG.LARGE, SEVERITY.ERROR, large.join('; '));
     if (notable.length) add(FLAG.NOTABLE, SEVERITY.WARN, notable.join('; '));
@@ -88,7 +88,7 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
       add(
         FLAG.MISSING_NEW,
         SEVERITY.ERROR,
-        bad.map((f) => `${label(f)} ${row.next[f] == null ? 'blank' : row.next[f]!.toFixed(2)}`).join('; '),
+        bad.map((f) => `${label(f)} ${row.next[f] == null ? 'blank' : formatMoney(f, row.next[f]!)}`).join('; '),
       );
     }
   }
@@ -112,7 +112,7 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
   if (opts.sellsBelowCost && row.inP) {
     const { retailPrice: retail, landedCost: landed } = row.next;
     if (retail != null && landed != null && retail < landed) {
-      add(FLAG.BELOW_COST, SEVERITY.ERROR, `Retail ${retail.toFixed(2)} < landed ${landed.toFixed(2)}`);
+      add(FLAG.BELOW_COST, SEVERITY.ERROR, `Retail ${formatMoney('retailPrice', retail)} < landed ${formatMoney('landedCost', landed)}`);
     }
   }
   return out;

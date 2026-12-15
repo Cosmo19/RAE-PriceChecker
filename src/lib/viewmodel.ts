@@ -52,10 +52,13 @@ export function applyFlags(rows: ViewRow[], files: Files, opts: FlagOptions = DE
   return rows;
 }
 
-/** Largest absolute GBP cost change first; rows without a % change last. */
+/** A row's cost change: GBP cost, or EUR cost when there is no GBP one (a price list in euros). */
+export const costPct = (r: ViewRow): number | null => r.gbpCost_pct ?? r.eurCost_pct;
+
+/** Largest absolute cost change first; rows without a % change last. */
 export function defaultOrder(rows: ViewRow[]): ViewRow[] {
   return rows.slice().sort((a, b) => {
-    const x = a.gbpCost_pct, y = b.gbpCost_pct;
+    const x = costPct(a), y = costPct(b);
     if (x == null && y == null) return b.severityRank - a.severityRank || a.sku.localeCompare(b.sku);
     if (x == null) return 1;
     if (y == null) return -1;
@@ -69,5 +72,5 @@ export function summarise(rows: ViewRow[]): { errors: number; warns: number; med
     if (r.severity === 'error') errors++;
     else if (r.severity === 'warn') warns++;
   }
-  return { errors, warns, medianGbpPct: median(rows.map((r) => r.gbpCost_pct)) };
+  return { errors, warns, medianGbpPct: median(rows.map(costPct)) };
 }

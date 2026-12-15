@@ -1,13 +1,12 @@
 // Shared data shapes. The pipeline is: parse -> normalise -> classify -> flags -> view rows.
 
-/** The four compared price fields, in display order. */
-export type PriceField = 'gbpCost' | 'landedCost' | 'listPrice' | 'retailPrice';
+/** The compared price fields. EUR cost is in euros; the rest are in pounds. */
+export type PriceField = 'gbpCost' | 'eurCost' | 'landedCost' | 'listPrice' | 'retailPrice';
 
 /** Fields read from the price list or the product API. */
 export type FieldKey =
   | 'sku'
   | PriceField
-  | 'eurCost'
   | 'productId'
   | 'itemName'
   | 'brand'
@@ -102,6 +101,7 @@ export interface Product {
   variant: string | null;
   sku: string;
   costPrice?: string | number | null;
+  eurCostPrice?: string | number | null;
   landedCostPrice?: string | number | null;
   listPrice?: string | number | null;
   retailPrice?: string | number | null;

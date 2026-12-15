@@ -2,16 +2,32 @@
 
 import type { BpSetKey, FieldKey, Mapping, PriceField, SourceKind } from './types';
 
-/** The four compared price fields, in display order. */
-export const PRICE_FIELDS: readonly PriceField[] = ['gbpCost', 'landedCost', 'listPrice', 'retailPrice'];
+/** The compared price fields, in display order. */
+export const PRICE_FIELDS: readonly PriceField[] = ['gbpCost', 'eurCost', 'landedCost', 'listPrice', 'retailPrice'];
+
+/** Currency symbol of each price field: EUR cost is in euros, the rest in pounds. */
+export const CURRENCY: Record<PriceField, '£' | '€'> = {
+  gbpCost: '£',
+  eurCost: '€',
+  landedCost: '£',
+  listPrice: '£',
+  retailPrice: '£',
+};
+
+/** An amount with its currency: "£12.50", or signed "+£1.20" / "−€0.80". */
+export function formatMoney(f: PriceField, v: number, signed = false): string {
+  const abs = `${CURRENCY[f]}${Math.abs(v).toFixed(2)}`;
+  if (signed) return v === 0 ? abs : `${v > 0 ? '+' : '−'}${abs}`;
+  return v < 0 ? `−${abs}` : abs;
+}
 
 export const FIELD_LABELS: Record<Exclude<FieldKey, 'bpStatus'>, string> = {
   sku: 'SKU',
-  gbpCost: 'Cost',
+  gbpCost: 'GBP Cost',
+  eurCost: 'EUR Cost',
   landedCost: 'Landed',
   listPrice: 'List',
   retailPrice: 'Retail',
-  eurCost: 'EUR cost',
   productId: 'Product ID',
   itemName: 'Product name',
   brand: 'Brand',
@@ -30,12 +46,13 @@ export const COLUMN_MAP = {
     landedCost: 'Price (LANDCOST)',
     listPrice: 'Price (LIST)',
     retailPrice: 'Price (RETAIL)',
-    eurCost: 'Price (EURCOST)', // read but not compared
+    eurCost: 'Price (EURCOST)',
   },
   // Product API fields (see API_INCLUDE). itemName is built from productName and variant in api.ts.
   api: {
     sku: 'sku',
     gbpCost: 'costPrice',
+    eurCost: 'eurCostPrice',
     landedCost: 'landedCostPrice',
     listPrice: 'listPrice',
     retailPrice: 'retailPrice',
@@ -57,7 +74,7 @@ export const REQUIRED_FIELDS: Record<SourceKind, FieldKey[]> = {
 /** Price-list fields offered a mapping dropdown when their header is missing. */
 export const MAPPABLE_FIELDS: FieldKey[] = ['sku', ...PRICE_FIELDS];
 
-export const PRICE_KIND_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>([...PRICE_FIELDS, 'eurCost']);
+export const PRICE_KIND_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(PRICE_FIELDS);
 export const NUMBER_KIND_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['onHand']);
 
 /** Header cell that marks the sheet and row to read. */
@@ -75,8 +92,8 @@ export const THRESHOLDS = { amber: 5, red: 10 };
 /** Product API: fetched through the dev/preview server, which adds the credentials (server/product-api.ts). */
 export const API_URL = 'api/product';
 
-/** Columns asked for on top of productId, productName and variant. costPrice and landedCostPrice need a staff token. */
-export const API_INCLUDE = ['sku', 'costPrice', 'landedCostPrice', 'listPrice', 'retailPrice', 'status', 'brandName', 'productTypeName', 'onHand'];
+/** Columns asked for on top of productId, productName and variant. costPrice, eurCostPrice and landedCostPrice need a staff token. */
+export const API_INCLUDE = ['sku', 'costPrice', 'eurCostPrice', 'landedCostPrice', 'listPrice', 'retailPrice', 'status', 'brandName', 'productTypeName', 'onHand'];
 
 /** Price-list SKUs not found under the chosen brand are looked up by SKU, this many per request. */
 export const SKU_LOOKUP_BATCH = 100;

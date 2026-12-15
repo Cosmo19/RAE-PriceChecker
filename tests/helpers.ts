@@ -7,6 +7,8 @@ type Value = string | number | null | undefined;
 type PriceListRow = Record<string, Value>;
 
 interface Extra {
+  /** EUR cost. The price list only gets a "Price (EURCOST)" column when this is given. */
+  eur?: Value;
   land?: Value;
   list?: Value;
   retail?: Value;
@@ -39,6 +41,7 @@ export function makeFile(
 export const pl = (sku: string, gbp: Value, extra: Extra = {}): PriceListRow => ({
   SKU: sku,
   'Price (GBPCOST)': gbp,
+  ...('eur' in extra ? { 'Price (EURCOST)': extra.eur } : {}),
   'Price (LANDCOST)': extra.land ?? null,
   'Price (LIST)': extra.list ?? null,
   'Price (RETAIL)': extra.retail ?? null,
@@ -56,6 +59,7 @@ export const bp = (sku: string, gbp: Value, extra: Extra = {}): Product => ({
   variant: null,
   sku,
   costPrice: gbp == null ? null : String(gbp),
+  eurCostPrice: extra.eur == null ? null : String(extra.eur),
   landedCostPrice: extra.land == null ? null : String(extra.land),
   listPrice: extra.list == null ? null : String(extra.list),
   retailPrice: extra.retail == null ? null : String(extra.retail),

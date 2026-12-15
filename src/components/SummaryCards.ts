@@ -58,7 +58,7 @@ export class SummaryCards {
     this.headline.innerHTML = [
       card({ label: 'Rows with errors', value: nf(s.errors), style: 'danger', attrs: 'data-severity="error" title="Click to filter"', active: s.severityFilter === 'error' }),
       card({ label: 'Rows with warnings', value: nf(s.warns), style: 'warning', attrs: 'data-severity="warn" title="Click to filter"', active: s.severityFilter === 'warn' }),
-      card({ label: 'Median cost Δ%', value: med, style: 'secondary', isStatic: true, attrs: 'title="Across all SKUs with a current and new cost"' }),
+      card({ label: 'Median cost Δ%', value: med, style: 'secondary', isStatic: true, attrs: 'title="Across all SKUs with a current and new cost (GBP cost, or EUR cost where there is no GBP cost)"' }),
     ].join('');
 
     this.statuses.innerHTML = STATUS_ORDER.filter((st) => s.counts[st] > 0 || !HIDDEN_BY_DEFAULT.has(st))

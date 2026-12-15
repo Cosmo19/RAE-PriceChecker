@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { classify } from '../src/lib/classify';
 import { comparePrice, isDecimalSlip, flagRow, flagContext, highestSeverity, median, FLAG, DEFAULT_OPTIONS } from '../src/lib/flags';
 import { buildRows, applyFlags, defaultOrder, summarise } from '../src/lib/viewmodel';
+import { formatMoney } from '../src/lib/config';
 import { makeFile, pl, bp, makeBp } from './helpers';
 import type { Files, Flag, FlagOptions } from '../src/lib/types';
 
@@ -87,7 +88,7 @@ describe('flag rules', () => {
     for (const bad of ['', '--', 0, -1]) {
       const f = flagsFor(pair(same, [bad, 11, 20, 24]), 'A');
       expect(sev(f, FLAG.MISSING_NEW)).toBe('error');
-      expect(f.find((x) => x.flag === FLAG.MISSING_NEW)!.detail).toMatch(/Cost blank|Cost 0.00|Cost -1.00/);
+      expect(f.find((x) => x.flag === FLAG.MISSING_NEW)!.detail).toMatch(/GBP Cost (blank|£0\.00|−£1\.00)/);
     }
   });
 
@@ -196,5 +197,28 @@ describe('helpers', () => {
     expect(median([3, null, 1, 2])).toBe(2);
     expect(median([1, 2, 3, 4])).toBe(2.5);
     expect(median([null])).toBe(null);
+  });
+});
+
+describe('EUR cost', () => {
+  it('is compared like the other prices when the price list has it, and shown in euros', () => {
+    const P = makeFile('priceList', [pl('A', null, { eur: 12 }), pl('B', null, { eur: 50 })]);
+    const LD = makeBp([bp('A', 9, { eur: 10 }), bp('B', 40, { eur: 50, id: 2 })]);
+    const files = { P, LD, L: LD, A: makeBp([]) };
+    const rows = defaultOrder(applyFlags(buildRows(classify(files)), files));
+    const a = rows.find((r) => r.sku === 'A')!;
+    expect(a.changedFields).toContain('eurCost');
+    expect(a.eurCost_pct).toBeCloseTo(20);
+    expect(rows[0]!.sku).toBe('A'); // ordered by EUR change when there is no GBP cost
+    expect(summarise(rows).medianGbpPct).toBeCloseTo(10);
+    expect(a.flags.find((f) => f.flag === 'Large change')!.detail).toMatch(/EUR Cost \+20\.0%/);
+  });
+
+  it('formats amounts with their currency', () => {
+    expect(formatMoney('gbpCost', 12.5)).toBe('£12.50');
+    expect(formatMoney('eurCost', 3)).toBe('€3.00');
+    expect(formatMoney('eurCost', -0.8, true)).toBe('−€0.80');
+    expect(formatMoney('retailPrice', 1.2, true)).toBe('+£1.20');
+    expect(formatMoney('listPrice', 0, true)).toBe('£0.00');
   });
 });

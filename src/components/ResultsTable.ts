@@ -16,7 +16,7 @@ import 'datatables.net-columncontrol-dt/css/columnControl.dataTables.min.css';
 import 'datatables.net-fixedcolumns-dt/css/fixedColumns.dataTables.min.css';
 import 'datatables.net-buttons-dt/css/buttons.dataTables.min.css';
 
-import { PRICE_FIELDS, FIELD_LABELS } from '../lib/config';
+import { PRICE_FIELDS, FIELD_LABELS, CURRENCY, formatMoney } from '../lib/config';
 import { FLAG, DEFAULT_OPTIONS, type FlagName } from '../lib/flags';
 import { STATUS, STATUS_ORDER, type Status } from '../lib/classify';
 import type { FlagOptions, PriceField, ViewRow } from '../lib/types';
@@ -46,9 +46,9 @@ const num =
   (v: number | null, type, row) =>
     type === 'display' ? (v == null ? '' : fmt(v, row)) : (v ?? '');
 
-const money = num((v) => v.toFixed(2));
-const signedMoney = num((v) => (v === 0 ? '0.00' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`));
-const newMoney = (f: PriceField) => num((v, row) => (row.changedFields.includes(f) ? `<b>${v.toFixed(2)}</b>` : v.toFixed(2)));
+const money = (f: PriceField) => num((v) => formatMoney(f, v));
+const signedMoney = (f: PriceField) => num((v) => formatMoney(f, v, true));
+const newMoney = (f: PriceField) => num((v, row) => (row.changedFields.includes(f) ? `<b>${formatMoney(f, v)}</b>` : formatMoney(f, v)));
 
 const pct = num((v) => {
   const a = Math.abs(v);
@@ -165,8 +165,8 @@ function columnDefs(): ColumnDef[] {
     const L = FIELD_LABELS[f];
     cols.push(
       { data: `${f}_pct`, title: `${L}: Δ%`, render: pct, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'key' },
-      { data: `${f}_diff`, title: `${L}: £ Δ`, render: signedMoney, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
-      { data: `${f}_cur`, title: `${L}: Now`, render: money, type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_diff`, title: `${L}: ${CURRENCY[f]} Δ`, render: signedMoney(f), type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
+      { data: `${f}_cur`, title: `${L}: Now`, render: money(f), type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
       { data: `${f}_new`, title: `${L}: New`, render: newMoney(f), type: 'num', className: 'dt-right col-price', columnControl: ccNumber, group: f, role: 'detail' },
     );
   }
@@ -326,7 +326,7 @@ export class ResultsTable {
 
   /**
    * Column widths. SKU, Product name, Status and Details get the width their content
-   * needs; the visible price columns (Cost, Landed, List, Retail) share the rest equally.
+   * needs; the visible price columns (GBP Cost, EUR Cost, Landed, List, Retail) share the rest equally.
    * They only grow past that share (all together, so they stay equal) when the widest
    * one's header or values would otherwise be cut off, and only then does the table
    * scroll sideways.
