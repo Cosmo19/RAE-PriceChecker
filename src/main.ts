@@ -174,7 +174,9 @@ function showResults(): void {
   app.severityFilter = null;
   showScreen('results');
   header.render(app.fetched!, files);
-  table ??= new ResultsTable(byId('results-table'));
+  table ??= new ResultsTable(byId('results-table'), {
+    exportScope: () => [...(app.fetched?.brands ?? []), ...(app.fetched?.suppliers ?? [])].join(' '),
+  });
   table.clearFilters();
   table.setRows(app.rows);
   applyFilters();

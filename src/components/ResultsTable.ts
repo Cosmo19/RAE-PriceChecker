@@ -17,6 +17,7 @@ import 'datatables.net-fixedcolumns-dt/css/fixedColumns.dataTables.min.css';
 import 'datatables.net-buttons-dt/css/buttons.dataTables.min.css';
 
 import { PRICE_FIELDS, FIELD_LABELS, CURRENCY, formatMoney } from '../lib/config';
+import { downloadSkus, exportName, type ExportFormat } from '../lib/exportSkus';
 import { FLAG, DEFAULT_OPTIONS, type FlagName } from '../lib/flags';
 import { STATUS, STATUS_ORDER, type Status } from '../lib/classify';
 import type { FlagOptions, PriceField, ViewRow } from '../lib/types';
@@ -199,14 +200,35 @@ function buildTable(container: HTMLElement, cols: ColumnDef[]): HTMLTableElement
   return table;
 }
 
-/** The results table: DataTables plus group collapse / hide and a top scrollbar. */
+/** Rows per page offered; -1 is "All". */
+const PAGE_LENGTHS = [25, 50, 100, 250, 500, -1];
+/** Page lengths from this many rows up get the loading overlay before they are drawn. */
+const BUSY_FROM = 250;
+
+export interface ResultsTableOptions {
+  /** What the export is of, for its file name (e.g. "Beal, Petzl"). */
+  exportScope?: () => string;
+}
+
+/** The results table: DataTables plus group collapse / hide, a top scrollbar and SKU export. */
 export class ResultsTable {
   readonly dt: Api<ViewRow>;
   private readonly cols = columnDefs();
   private readonly collapsed = new Set<GroupKey>();
   private readonly hidden = new Set<GroupKey>();
+  private readonly overlay: HTMLElement;
+  private readonly overlayText: HTMLElement;
+  /** True while busy() runs its work: draws then go ahead instead of being deferred. */
+  private inBusy = false;
+  private drawPending = false;
+  /** Bumped when row content changes, so cached column widths are measured again. */
+  private dataVersion = 0;
+  private widthCache: { key: string; natural: number[] } | null = null;
 
-  constructor(private readonly container: HTMLElement) {
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly opts: ResultsTableOptions = {},
+  ) {
     const table = buildTable(container, this.cols);
     const self = this;
 
@@ -231,8 +253,9 @@ export class ResultsTable {
       ordering: { indicators: false, handler: false }, // ColumnControl's order buttons do the sorting
       columnControl: ccText,
       deferRender: true,
+      searchDelay: 300, // with many rows on the page each draw is slow: wait for typing to pause
       pageLength: 50,
-      lengthMenu: [25, 50, 100, 250, 500],
+      lengthMenu: PAGE_LENGTHS.map((n) => (n === -1 ? { label: 'All', value: -1 } : n)),
       scrollX: true,
       fixedColumns: { start: 1 },
       autoWidth: false, // widths are set by fitColumns
@@ -249,6 +272,16 @@ export class ResultsTable {
                 this.text(all ? 'Collapse all' : 'Expand all');
                 self.applyVisibility();
               },
+            },
+            {
+              extend: 'collection',
+              text: 'Export SKUs',
+              className: 'buttons-export',
+              attr: { title: 'Download the SKUs of every row matching the current filters, search and sort' },
+              buttons: [
+                { text: 'CSV (.csv)', action: () => void self.exportSkus('csv') },
+                { text: 'Excel (.xlsx)', action: () => void self.exportSkus('xlsx') },
+              ],
             },
           ],
         },
@@ -290,9 +323,91 @@ export class ResultsTable {
 
     addTopScrollbar(this.dt);
 
+    // Loading overlay for slow work (many rows, export), so the page shows it is busy.
+    this.overlay = document.createElement('div');
+    this.overlay.className = 'table-busy hidden';
+    this.overlay.setAttribute('role', 'status');
+    this.overlay.innerHTML = '<div class="table-busy-box"><div class="spinner"></div><div class="table-busy-text text-sm"></div></div>';
+    this.overlayText = this.overlay.querySelector('.table-busy-text')!;
+    container.append(this.overlay);
+
+    // A draw of many rows (sorting, filtering or searching with "All", 250 or 500 per
+    // page) takes a second or two: cancel it and draw again behind the overlay.
+    this.dt.on('preDraw', () => {
+      if (this.inBusy || this.rowsToDraw() < BUSY_FROM) return true;
+      if (!this.drawPending) {
+        this.drawPending = true;
+        void this.busy(`Updating ${this.rowsToDraw().toLocaleString()} rows…`, () => {
+          this.drawPending = false;
+          this.dt.draw(false);
+        });
+      }
+      return false;
+    });
+
+    // Changing the page length gets its own message. DataTables' own change handler
+    // would draw at once, so it is stopped here.
+    container.addEventListener(
+      'change',
+      (e) => {
+        const select = (e.target as Element).closest<HTMLSelectElement>('.dt-length select');
+        if (!select) return;
+        const len = Number(select.value);
+        if (len !== -1 && len < BUSY_FROM) return;
+        e.stopPropagation();
+        const rows = this.dt.rows({ search: 'applied' }).count();
+        void this.busy(len === -1 ? `Loading all ${rows.toLocaleString()} rows…` : `Loading ${len} rows per page…`, () => this.dt.page.len(len).draw(false));
+      },
+      true,
+    );
+
     // Lay the columns out after every draw and whenever DataTables re-sizes
-    // (window resize, column visibility).
+    // (window resize, column visibility). Re-measure once web fonts have loaded.
     this.dt.on('draw column-sizing', () => this.fitColumns());
+    document.fonts?.addEventListener?.('loadingdone', () => {
+      this.dataVersion++;
+      this.fitColumns();
+    });
+  }
+
+  /**
+   * Show the loading overlay, let the browser paint it, run the work, then hide it.
+   * The work itself still blocks, but the page shows why it is waiting.
+   */
+  async busy(text: string, work: () => void): Promise<void> {
+    this.overlayText.textContent = text;
+    this.overlay.classList.remove('hidden');
+    this.container.setAttribute('aria-busy', 'true');
+    // Two frames: the first schedules the paint, the second runs after it.
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    this.inBusy = true;
+    try {
+      work();
+    } finally {
+      this.inBusy = false;
+      // Hide once the browser has laid out what the work drew.
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      this.overlay.classList.add('hidden');
+      this.container.removeAttribute('aria-busy');
+    }
+  }
+
+  /** How many rows the next draw puts on the page. */
+  private rowsToDraw(): number {
+    const len = this.dt.page.len();
+    const total = this.dt.rows({ search: 'applied' }).count();
+    return len === -1 ? total : Math.min(len, total);
+  }
+
+  /** The SKUs of every row matching the current filters, search and sort, all pages. */
+  currentSkus(): string[] {
+    return (this.dt.rows({ search: 'applied', order: 'applied' }).data().toArray() as ViewRow[]).map((r) => r.sku);
+  }
+
+  /** Download the SKUs on the table (all pages) as one "SKU" column. */
+  async exportSkus(format: ExportFormat): Promise<void> {
+    const skus = this.currentSkus();
+    await this.busy(`Exporting ${skus.length.toLocaleString()} SKUs…`, () => downloadSkus(skus, format, exportName(this.opts.exportScope?.() ?? '')));
   }
 
   /** Thresholds used to shade Δ% cells and in the flag help text. Redraw to apply. */
@@ -302,6 +417,7 @@ export class ResultsTable {
 
   /** Replace the rows and refresh list filters (e.g. Status). */
   setRows(rows: ViewRow[]): void {
+    this.dataVersion++;
     this.dt.clear().rows.add(rows).draw();
     (this.dt.columns() as any).columnControl.searchList('refresh');
   }
@@ -314,6 +430,7 @@ export class ResultsTable {
 
   /** Row objects changed in place (flags): make DataTables re-read them for sorting, filtering and display. */
   invalidate(): void {
+    this.dataVersion++;
     this.dt.rows().invalidate('data');
   }
 
@@ -348,17 +465,27 @@ export class ResultsTable {
       .map((def, i) => ({ def, col: settings.columns[i]!, shown: this.dt.column(i).visible() }))
       .filter((c) => c.shown);
 
-    // 1. Natural widths: unpinned, with the table only as wide as its content.
-    for (const { col } of visible) {
-      col.colEl.css('width', '');
-      col.colEl.css('minWidth', '');
-    }
+    // 1. Natural widths: unpinned, with the table only as wide as its content. Measuring
+    //    lays out every row on the page, so the result is kept until the rows on the page,
+    //    the visible columns or the row content change (sorting alone changes none).
     const firstRow = bodyTable.tBodies[0]?.rows[0];
     if (!firstRow || firstRow.cells.length !== visible.length) return; // "No rows match"
-    const tableWidth = bodyTable.style.width;
-    bodyTable.style.width = 'max-content';
-    const natural = [...firstRow.cells].map((td) => td.getBoundingClientRect().width);
-    bodyTable.style.width = tableWidth;
+    const pageRows = (this.dt.rows({ page: 'current' }).indexes().toArray() as number[]).sort((a, b) => a - b);
+    const key = `${this.dataVersion}|${visible.map((v) => this.cols.indexOf(v.def)).join(',')}|${pageRows.join(',')}`;
+    let natural: number[];
+    if (this.widthCache?.key === key) {
+      natural = this.widthCache.natural;
+    } else {
+      for (const { col } of visible) {
+        col.colEl.css('width', '');
+        col.colEl.css('minWidth', '');
+      }
+      const tableWidth = bodyTable.style.width;
+      bodyTable.style.width = 'max-content';
+      natural = [...firstRow.cells].map((td) => td.getBoundingClientRect().width);
+      bodyTable.style.width = tableWidth;
+      this.widthCache = { key, natural };
+    }
 
     // 2. The price columns are all the same width: an equal share of what is left,
     //    or, if that would cut off the widest one's header or values, that width.

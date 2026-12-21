@@ -189,8 +189,18 @@ div.dt-container .dt-paging .dt-paging-button.current:hover { @apply border-rae 
 #results-table .dt-scroll-body::-webkit-scrollbar { display: none; }
 
 /* "Columns" opens a menu: same chevron as the dropdowns instead of DataTables' triangle */
-div.dt-container div.dt-buttons > .dt-button.buttons-colvis { @apply form-select pr-8; }
-div.dt-container div.dt-buttons > .dt-button.buttons-colvis span.dt-button-down-arrow { display: none; }
+div.dt-container div.dt-buttons > .dt-button.buttons-colvis,
+div.dt-container div.dt-buttons > .dt-button.buttons-export { @apply form-select pr-8; }
+div.dt-container div.dt-buttons > .dt-button.buttons-colvis span.dt-button-down-arrow,
+div.dt-container div.dt-buttons > .dt-button.buttons-export span.dt-button-down-arrow { display: none; }
+
+/* Loading overlay over the results table (ResultsTable.busy) */
+#results-table { position: relative; }
+#results-table .table-busy { position: absolute; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
+                              padding-top: 6rem; background: rgb(255 255 255 / 0.7); border-radius: inherit; }
+#results-table .table-busy.hidden { display: none; }
+#results-table .table-busy-box { position: sticky; top: 6rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+                                  padding: 1rem 1.5rem; border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-lg); }
 
 /* Checkbox dropdowns (MultiSelect): chevron flips while open */
 .ms-toggle[aria-expanded="true"] .chevron { rotate: 180deg; }
