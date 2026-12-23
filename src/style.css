@@ -101,12 +101,27 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 
 /* ---------- results table ---------- */
 #results-table { font-size: var(--text-sm); }
+/* Tailwind collapses table borders, which then stick out 1px past the table's width and let a
+   table that fits scroll sideways. DataTables expects separate borders with no gap. */
+#results-table table.dataTable { border-collapse: separate; border-spacing: 0; }
+/* One grid for headings and rows: each cell draws only its right and bottom line, so no line is
+   doubled and the headings' lines meet the rows'. The first column adds the left edge, the top
+   heading row the top edge. */
+#results-table table.dataTable > thead > tr > *,
+#results-table table.dataTable > tbody > tr > * { border: 0 solid var(--color-slate-200); border-right-width: 1px; border-bottom-width: 1px; }
+#results-table table.dataTable > thead > tr:first-child > * { border-top-width: 1px; }
+#results-table table.dataTable > thead > tr:first-child > *:first-child,
+#results-table table.dataTable > tbody > tr > *:first-child { border-left-width: 1px; }
+/* A slightly darker line between the headings and the rows */
+#results-table table.dataTable > thead > tr:last-child > *,
+#results-table table.dataTable > thead > tr > [rowspan="2"] { border-bottom-color: var(--color-slate-300); }
+#results-table .dt-scroll-body { border-bottom: 0; } /* the last row has its own line */
 #results-table td { font-variant-numeric: tabular-nums; vertical-align: middle; }
-#results-table th.group-head { cursor: pointer; user-select: none; background: var(--color-slate-100); border-left: 1px solid var(--color-slate-300); }
+#results-table th.group-head { cursor: pointer; user-select: none; background: var(--color-slate-100); }
 #results-table th.group-head:hover { background: var(--color-slate-200); }
 #results-table .caret { display: inline-block; width: 0.9em; color: var(--color-slate-500); }
 /* Same clear space either side of the SKU: 0.5rem, plus the 5px severity stripe on the left */
-#results-table td.col-sku { font-weight: 600; padding-left: calc(5px + 0.5rem); padding-right: 0.5rem; }
+#results-table td.col-sku { font-weight: 600; padding-left: calc(4px + 0.5rem); padding-right: 0.5rem; }
 /* SKU and Status take only the room their content needs; spare width goes to the price columns */
 #results-table .col-sku, #results-table .col-status { width: 1%; white-space: nowrap; }
 /* Product name has a fixed width so spare space goes to the price columns, not here */
@@ -114,9 +129,11 @@ input[type='range']:focus-visible { @apply ring-2 ring-rae/40 outline-none; }
 #results-table .col-name { width: 1%; }
 /* Price columns (.col-price) share the spare width equally: see ResultsTable.fitColumns. */
 #results-table td.col-name .name-cell { display: block; width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Severity bar on the frozen SKU cell so it stays visible while scrolling sideways */
-#results-table tr.sev-error > td:first-child { box-shadow: inset 5px 0 0 var(--color-red-600); }
-#results-table tr.sev-warn > td:first-child { box-shadow: inset 5px 0 0 var(--color-amber-400); }
+/* Severity bar on the frozen SKU cell so it stays visible while scrolling sideways. It covers the cell's left line. */
+#results-table table.dataTable > tbody > tr.sev-error > td:first-child { border-left-color: var(--color-red-600); }
+#results-table table.dataTable > tbody > tr.sev-warn > td:first-child { border-left-color: var(--color-amber-400); }
+#results-table tr.sev-error > td:first-child { box-shadow: inset 4px 0 0 var(--color-red-600); }
+#results-table tr.sev-warn > td:first-child { box-shadow: inset 4px 0 0 var(--color-amber-400); }
 .pct-up { color: var(--color-red-800); }
 .pct-down { color: var(--color-blue-800); }
 #results-table td.cell-amber { background: var(--color-amber-100); font-weight: 600; }

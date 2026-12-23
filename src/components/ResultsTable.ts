@@ -480,7 +480,8 @@ export class ResultsTable {
       .map((def, i) => ({ def, col: settings.columns[i]!, shown: this.dt.column(i).visible() }))
       .filter((c) => c.shown);
 
-    const available = body.clientWidth;
+    // Rounded down: browser zoom gives fractional widths, and rounding up would overflow.
+    const available = Math.floor(body.getBoundingClientRect().width);
     if (!available) return; // hidden: the ResizeObserver calls again once it is shown
 
     // 1. Natural widths: unpinned, with the table only as wide as its content. Measuring
