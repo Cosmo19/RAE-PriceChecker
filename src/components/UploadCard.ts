@@ -1,7 +1,7 @@
 // The price-list card: drop or browse for a file, read it, show what was found,
 // and offer a mapping dropdown for any expected column that is missing.
 
-import { FIELD_LABELS, COLUMN_MAP } from '../lib/config';
+import { FIELD_LABELS, COLUMN_MAP, COST_FIELDS } from '../lib/config';
 import { parseFile } from '../lib/parse';
 import { mapColumns, normaliseRows } from '../lib/normalise';
 import type { FieldKey, MapResult, NormalisedFile, ParsedSheet } from '../lib/types';
@@ -162,9 +162,11 @@ export class UploadCard {
       </dl>`;
 
     const missing = st.map.unmapped;
+    const noCost = COST_FIELDS.some((f) => st.map!.missingRequired.includes(f));
     const headerOptions = p.headers.map((h) => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
     const mapping = missing.length
       ? `<div class="mb-1 text-sm font-semibold">Unmapped columns</div>
+         ${noCost ? '<div class="alert alert-error mb-2">No cost price found. Choose the column for GBP Cost, EUR Cost or both.</div>' : ''}
          ${missing
            .map((f) => {
              const required = st.map!.missingRequired.includes(f);
@@ -172,7 +174,7 @@ export class UploadCard {
              const expected = COLUMN_MAP.priceList[f as keyof typeof COLUMN_MAP.priceList];
              return `<div class="mb-1.5 flex items-center gap-2">
                <label class="grow text-sm ${required ? 'font-semibold text-red-700' : ''}" for="map-${f}">
-                 ${esc(label)} <span class="text-slate-500">(“${esc(expected)}”)</span>${required ? ' *' : ''}
+                 ${esc(label)} <span class="text-slate-500">(“${esc(expected)}”)</span>${required ? (noCost && f !== 'sku' ? ' * (at least one cost)' : ' *') : ' <span class="text-slate-500">– optional</span>'}
                </label>
                <select class="select w-64" id="map-${f}" data-field="${f}"><option value="">— not in file —</option>${headerOptions}</select>
              </div>`;

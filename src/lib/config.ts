@@ -71,6 +71,9 @@ export const REQUIRED_FIELDS: Record<SourceKind, FieldKey[]> = {
   api: ['sku'],
 };
 
+/** The cost prices. A price list needs at least one of them; either may be missing. */
+export const COST_FIELDS: readonly PriceField[] = ['gbpCost', 'eurCost'];
+
 /** Price-list fields offered a mapping dropdown when their header is missing. */
 export const MAPPABLE_FIELDS: FieldKey[] = ['sku', ...PRICE_FIELDS];
 

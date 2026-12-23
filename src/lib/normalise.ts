@@ -4,6 +4,7 @@
 import {
   COLUMN_MAP,
   REQUIRED_FIELDS,
+  COST_FIELDS,
   MAPPABLE_FIELDS,
   PRICE_FIELDS,
   PRICE_KIND_FIELDS,
@@ -94,6 +95,8 @@ export function mapColumns(
   }
   const unmapped = MAPPABLE_FIELDS.filter((f) => !mapping[f]);
   const missingRequired = REQUIRED_FIELDS[kind].filter((f) => !mapping[f]);
+  // One cost (GBP or EUR) is enough; with neither, either would do, so both are listed.
+  if (COST_FIELDS.every((f) => !mapping[f])) missingRequired.push(...COST_FIELDS);
   return { mapping, unmapped, missingRequired };
 }
 
@@ -133,6 +136,10 @@ export function normaliseRows(parsed: { rows: SourceRow[] }, mapping: Mapping): 
       const cell = header ? row[header] : null;
       rec.fields[field] = header ? readField(field, cell) : null;
       rec.raw[field] = header ? cellText(cell) : '';
+    }
+    // One cost is enough: a cost of 0 beside a real one is a missing cost, not a price of 0.
+    if (COST_FIELDS.some((f) => Number(rec.fields[f] ?? 0) > 0)) {
+      for (const f of COST_FIELDS) if (rec.fields[f] === 0) rec.fields[f] = null;
     }
 
     const first = records.get(sku);

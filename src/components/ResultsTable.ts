@@ -223,7 +223,9 @@ export class ResultsTable {
   private drawPending = false;
   /** Bumped when row content changes, so cached column widths are measured again. */
   private dataVersion = 0;
-  private widthCache: { key: string; natural: number[] } | null = null;
+  private widthCache: { key: string; columnsKey: string; natural: number[] } | null = null;
+  private fitFrame = 0;
+  private columnsChanged = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -361,12 +363,25 @@ export class ResultsTable {
       true,
     );
 
-    // Lay the columns out after every draw and whenever DataTables re-sizes
-    // (window resize, column visibility). Re-measure once web fonts have loaded.
-    this.dt.on('draw column-sizing', () => this.fitColumns());
+    // Lay the columns out after every draw and whenever DataTables re-sizes them, and
+    // again on the next frame, after anything DataTables itself still does to the widths.
+    this.dt.on('draw column-sizing', () => {
+      this.fitColumns();
+      this.scheduleFit();
+    });
+    // Columns are shown and hidden one at a time, so anything measured meanwhile is
+    // wrong: measure afresh on the next frame, when they are all done.
+    this.dt.on('column-visibility', () => {
+      this.columnsChanged = true;
+      this.scheduleFit();
+    });
+    // DataTables only notices the window resizing; this catches the table's own space
+    // changing for any reason (a sidebar opening, being shown after being hidden).
+    new ResizeObserver(() => this.scheduleFit()).observe(this.dt.table().container().querySelector('.dt-scroll')!);
+    // Text widths change once web fonts have loaded.
     document.fonts?.addEventListener?.('loadingdone', () => {
       this.dataVersion++;
-      this.fitColumns();
+      this.scheduleFit();
     });
   }
 
@@ -465,38 +480,50 @@ export class ResultsTable {
       .map((def, i) => ({ def, col: settings.columns[i]!, shown: this.dt.column(i).visible() }))
       .filter((c) => c.shown);
 
+    const available = body.clientWidth;
+    if (!available) return; // hidden: the ResizeObserver calls again once it is shown
+
     // 1. Natural widths: unpinned, with the table only as wide as its content. Measuring
     //    lays out every row on the page, so the result is kept until the rows on the page,
-    //    the visible columns or the row content change (sorting alone changes none).
-    const firstRow = bodyTable.tBodies[0]?.rows[0];
-    if (!firstRow || firstRow.cells.length !== visible.length) return; // "No rows match"
+    //    the visible columns or the row content change (sorting or resizing changes none).
+    const columnsKey = `${this.dataVersion}|${visible.map((v) => this.cols.indexOf(v.def)).join(',')}`;
     const pageRows = (this.dt.rows({ page: 'current' }).indexes().toArray() as number[]).sort((a, b) => a - b);
-    const key = `${this.dataVersion}|${visible.map((v) => this.cols.indexOf(v.def)).join(',')}|${pageRows.join(',')}`;
+    const key = `${columnsKey}|${pageRows.join(',')}`;
+    const cache = this.widthCache;
     let natural: number[];
-    if (this.widthCache?.key === key) {
-      natural = this.widthCache.natural;
+    if (cache?.key === key || (!pageRows.length && cache?.columnsKey === columnsKey)) {
+      natural = cache.natural; // with "No rows match", keep the widths there were
     } else {
       for (const { col } of visible) {
         col.colEl.css('width', '');
         col.colEl.css('minWidth', '');
       }
-      const tableWidth = bodyTable.style.width;
-      bodyTable.style.width = 'max-content';
-      natural = [...firstRow.cells].map((td) => td.getBoundingClientRect().width);
-      bodyTable.style.width = tableWidth;
-      this.widthCache = { key, natural };
+      // Without rows only the header can be measured.
+      const from = pageRows.length ? bodyTable : headTable;
+      const cells = pageRows.length ? [...(bodyTable.tBodies[0]?.rows[0]?.cells ?? [])] : leafHeaders(headTable);
+      if (cells.length !== visible.length) return; // mid-change: a draw follows
+      if (from === headTable) for (const c of headTable.querySelectorAll<HTMLElement>(':scope > colgroup > col')) c.removeAttribute('style');
+      from.style.tableLayout = 'auto';
+      from.style.width = 'max-content';
+      natural = cells.map((c) => c.getBoundingClientRect().width);
+      this.widthCache = { key, columnsKey, natural };
     }
 
     // 2. The price columns are all the same width: an equal share of what is left,
     //    or, if that would cut off the widest one's header or values, that width.
     const isPrice = visible.map(({ def }) => String(def.className ?? '').includes('col-price'));
     const priceCount = isPrice.filter(Boolean).length;
-    const spare = body.clientWidth - natural.reduce((t, w, k) => (isPrice[k] ? t : t + Math.ceil(w)), 0);
+    const spare = available - natural.reduce((t, w, k) => (isPrice[k] ? t : t + Math.ceil(w)), 0);
     const widest = Math.ceil(Math.max(0, ...natural.filter((_, k) => isPrice[k])));
     const priceWidth = Math.max(widest, Math.floor(spare / Math.max(priceCount, 1)));
     const widths = natural.map((w, k) => (isPrice[k] ? priceWidth : Math.ceil(w)));
+    // Rounding leftovers, or all the spare room when no price column shows, go to the last other column.
+    const left = available - widths.reduce((t, w) => t + w, 0);
+    if (left > 0) widths[Math.max(0, isPrice.lastIndexOf(false))]! += left;
 
-    // 3. Pin, and give the separate header table the same columns.
+    // 3. Pin the columns, and give the separate header table exactly the same columns and
+    //    width. DataTables leaves its own pixel widths on the header (and on its wrapper),
+    //    which go stale when the table is resized, so all of them are set here.
     visible.forEach(({ col }, k) => {
       col.colEl.css('width', `${widths[k]}px`);
       col.colEl.css('minWidth', `${widths[k]}px`);
@@ -504,10 +531,38 @@ export class ResultsTable {
     const colgroup = bodyTable.querySelector(':scope > colgroup');
     const headColgroup = headTable.querySelector(':scope > colgroup');
     if (colgroup && headColgroup) headColgroup.replaceWith(colgroup.cloneNode(true));
+    const total = `${widths.reduce((t, w) => t + w, 0)}px`;
+    for (const t of [bodyTable, headTable]) {
+      t.style.tableLayout = 'fixed';
+      t.style.width = total;
+    }
+    const head = wrap.querySelector<HTMLElement>('.dt-scroll-head')!;
+    const headInner = headTable.parentElement!;
+    if (headInner !== head) {
+      headInner.style.width = total;
+      headInner.style.paddingRight = '0px';
+    }
+    head.scrollLeft = body.scrollLeft;
+  }
+
+  /** Lay the columns out again on the next frame, once however many times it is asked for. */
+  private scheduleFit(): void {
+    if (this.fitFrame) return;
+    this.fitFrame = requestAnimationFrame(() => {
+      this.fitFrame = 0;
+      if (this.columnsChanged) this.widthCache = null;
+      this.columnsChanged = false;
+      this.fitColumns();
+    });
   }
 
   /** A group's columns show unless it is hidden; when collapsed only its key column shows. */
   private applyVisibility(): void {
+    // With many rows on the page this is slow: do it all behind the loading overlay.
+    if (!this.inBusy && this.rowsToDraw() >= BUSY_FROM) {
+      void this.busy('Updating columns…', () => this.applyVisibility());
+      return;
+    }
     for (const g of GROUPS) {
       this.cols.forEach((c, i) => {
         if (c.group !== g.key) return;
@@ -519,6 +574,12 @@ export class ResultsTable {
     }
     this.dt.columns.adjust().draw(false);
   }
+}
+
+/** The header cell of each visible column, in order: the full-height ones, then the second row's. */
+function leafHeaders(table: HTMLTableElement): HTMLTableCellElement[] {
+  const [top, second] = table.tHead?.rows ?? [];
+  return [...(top?.cells ?? [])].filter((c) => c.rowSpan > 1).concat([...(second?.cells ?? [])]);
 }
 
 /** A second horizontal scrollbar above the table, kept in step with the table body. */
@@ -560,5 +621,7 @@ function addTopScrollbar(dt: Api<ViewRow>): void {
     wrap.style.setProperty('--top-scroll-h', `${bar.hidden ? 0 : bar.offsetHeight}px`);
   };
   dt.on('draw column-visibility.dt', () => requestAnimationFrame(resize));
-  new ResizeObserver(resize).observe(body);
+  const observer = new ResizeObserver(resize);
+  observer.observe(body);
+  observer.observe(body.querySelector(':scope > table')!); // the scroll range follows the table's width
 }

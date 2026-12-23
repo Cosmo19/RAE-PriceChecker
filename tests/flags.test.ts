@@ -214,6 +214,29 @@ describe('EUR cost', () => {
     expect(a.flags.find((f) => f.flag === 'Large change')!.detail).toMatch(/EUR Cost \+20\.0%/);
   });
 
+  const flagsOf = (next: { gbp: number | null; eur: number | null }, cur: { gbp: number | null; eur: number | null }) => {
+    const LD = makeBp([bp('A', cur.gbp, { eur: cur.eur, land: 5, list: 9, retail: 9 })]);
+    const files = { P: makeFile('priceList', [pl('A', next.gbp, { eur: next.eur, land: 5, list: 9, retail: 9 })]), LD, L: LD, A: makeBp([]) };
+    return applyFlags(buildRows(classify(files)), files)[0]!.flags;
+  };
+
+  it('does not flag one missing cost in the price list, but does flag both', () => {
+    const cur = { gbp: 10, eur: 12 };
+    expect(flagsOf({ gbp: 10, eur: null }, cur)).toEqual([]);
+    expect(flagsOf({ gbp: 0, eur: 12 }, cur)).toEqual([]);
+    const both = flagsOf({ gbp: null, eur: 0 }, cur).find((f) => f.flag === FLAG.MISSING_NEW)!;
+    expect(both.detail).toBe('GBP Cost blank; EUR Cost €0.00');
+    expect(flagsOf({ gbp: 10, eur: -1 }, cur).map((f) => f.flag)).toContain(FLAG.MISSING_NEW); // negative is wrong, not missing
+  });
+
+  it('flags a cost Brightpearl lacks only when no cost could be compared', () => {
+    const next = { gbp: 10, eur: 12 };
+    expect(flagsOf(next, { gbp: 10, eur: null })).toEqual([]);
+    expect(flagsOf(next, { gbp: null, eur: 12 })).toEqual([]);
+    expect(flagsOf(next, { gbp: null, eur: null }).map((f) => f.flag)).toEqual([FLAG.MISSING_CURRENT]);
+    expect(flagsOf({ gbp: null, eur: 12 }, { gbp: 10, eur: null }).map((f) => f.flag)).toEqual([FLAG.MISSING_CURRENT]);
+  });
+
   it('formats amounts with their currency', () => {
     expect(formatMoney('gbpCost', 12.5)).toBe('£12.50');
     expect(formatMoney('eurCost', 3)).toBe('€3.00');

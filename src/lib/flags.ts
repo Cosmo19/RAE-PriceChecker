@@ -1,6 +1,6 @@
 // Price comparison and flag rules. Pure functions: no DOM.
 
-import { PRICE_FIELDS, FIELD_LABELS, THRESHOLDS, formatMoney } from './config';
+import { COST_FIELDS, PRICE_FIELDS, FIELD_LABELS, THRESHOLDS, formatMoney } from './config';
 import { round2 } from './normalise';
 import type { BpSetKey, ClassifiedRow, Files, Flag, FlagOptions, PriceField, SetKey, Severity } from './types';
 
@@ -50,6 +50,7 @@ export function isDecimalSlip(current: number | null, next: number | null): bool
 }
 
 const label = (f: PriceField) => FIELD_LABELS[f];
+const isCost = (f: PriceField) => COST_FIELDS.includes(f);
 const list = (fields: PriceField[]) => fields.map(label).join(', ');
 const pctText = (p: number) => `${p > 0 ? '+' : ''}${p.toFixed(1)}%`;
 
@@ -60,7 +61,9 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
   const matched = row.inP && row.bpSet != null;
 
   if (matched) {
-    const large: string[] = [], notable: string[] = [], down: string[] = [], slip: string[] = [], noCurrent: PriceField[] = [];
+    const large: string[] = [], notable: string[] = [], down: string[] = [], slip: string[] = [];
+    let noCurrent: PriceField[] = [];
+    let costCompared = false;
     for (const f of row.comparedFields) {
       const { current, next, pct } = comparePrice(row.current[f], row.next[f]);
       if (next == null) continue; // reported as Missing price (price list)
@@ -68,6 +71,7 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
         noCurrent.push(f);
         continue;
       }
+      if (isCost(f)) costCompared = true;
       const a = Math.abs(pct!);
       const text = `${label(f)} ${pctText(pct!)}`;
       if (a >= opts.red) large.push(text);
@@ -79,11 +83,18 @@ export function flagRow(row: ClassifiedRow, ctx: FlagContext, opts: FlagOptions 
     if (notable.length) add(FLAG.NOTABLE, SEVERITY.WARN, notable.join('; '));
     if (down.length) add(FLAG.DECREASE, SEVERITY.WARN, down.join('; '));
     if (slip.length) add(FLAG.DECIMAL, SEVERITY.ERROR, slip.join('; '));
+    // One cost is enough: a cost Brightpearl lacks only matters if no other cost was compared.
+    if (costCompared) noCurrent = noCurrent.filter((f) => !isCost(f));
     if (noCurrent.length) add(FLAG.MISSING_CURRENT, SEVERITY.ERROR, `${list(noCurrent)} blank or 0 in Brightpearl`);
   }
 
   if (row.inP) {
-    const bad = ctx.priceListFields.filter((f) => row.next[f] == null || row.next[f] <= 0);
+    // One cost is enough: a blank or 0 GBP or EUR cost is fine when the other has a price.
+    const hasCost = COST_FIELDS.some((f) => (row.next[f] ?? 0) > 0);
+    const bad = ctx.priceListFields.filter((f) => {
+      const v = row.next[f];
+      return v == null || v === 0 ? !(isCost(f) && hasCost) : v < 0;
+    });
     if (bad.length) {
       add(
         FLAG.MISSING_NEW,

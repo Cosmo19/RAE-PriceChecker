@@ -78,7 +78,16 @@ describe('mapColumns', () => {
   });
 
   it('reports a missing SKU header as required', () => {
-    expect(mapColumns(['Code'], 'priceList').missingRequired).toEqual(['sku']);
+    expect(mapColumns(['Code', 'Price (GBPCOST)'], 'priceList').missingRequired).toEqual(['sku']);
+  });
+
+  it('needs at least one cost column: GBP, EUR or both', () => {
+    const missing = (...h: string[]) => mapColumns(['SKU', 'Price (LIST)', ...h], 'priceList').missingRequired;
+    expect(missing('Price (GBPCOST)')).toEqual([]);
+    expect(missing('Price (EURCOST)')).toEqual([]);
+    expect(missing('Price (GBPCOST)', 'Price (EURCOST)')).toEqual([]);
+    expect(missing()).toEqual(['gbpCost', 'eurCost']);
+    expect(mapColumns(['SKU', 'Cost'], 'priceList', { eurCost: 'Cost' }).missingRequired).toEqual([]);
   });
 
   it('applies manual overrides', () => {
