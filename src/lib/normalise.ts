@@ -10,6 +10,7 @@ import {
   PRICE_KIND_FIELDS,
   NUMBER_KIND_FIELDS,
 } from './config';
+import { fixText } from './fixText';
 import type { CellInput, FieldKey, FieldValue, MapResult, Mapping, NormalisedFile, PriceField, SkuRecord, SourceRow, BrandCount } from './types';
 
 const NBSP = /[   ]/g;
@@ -103,7 +104,7 @@ export function mapColumns(
 function readField(field: FieldKey, cell: unknown): FieldValue {
   if (PRICE_KIND_FIELDS.has(field)) return cleanPrice(cell);
   if (NUMBER_KIND_FIELDS.has(field)) return cleanNumber(cell);
-  return cellText(cell).replace(NBSP, ' ').trim();
+  return fixText(cellText(cell)).replace(NBSP, ' ').trim();
 }
 
 function samePrices(a: SkuRecord, b: SkuRecord, fields: PriceField[]): boolean {

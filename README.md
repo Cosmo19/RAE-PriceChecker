@@ -37,6 +37,8 @@ The browser calls `/api/product` on the same server. A small Vite plugin (`serve
 
 A sample price list: `node tests/make-samples.ts` writes one to `tests/fixtures/samples/`.
 
+Product names, brands and types with garbled characters (“7Â½” for “7½”) are repaired as they are read (`src/lib/fixText.ts`). SKUs are left as they are, since they are matched exactly.
+
 ## Status
 
 | Phase | State |
